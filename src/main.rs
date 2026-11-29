@@ -23,11 +23,12 @@ async fn daemon() -> Result<()> {
         .with_context(|| format!("could not bind {}", config.address))?;
     let socket = admin::bind(&config::admin_socket()?)?;
     tracing::info!(address = %config.address, "agent-remote is up");
+    let behind_proxy = config.public.is_some();
     let app = Arc::new(App::new(config)?);
     tokio::spawn(admin::listen(Arc::clone(&app), socket));
     tokio::spawn(http::sample_usage(Arc::clone(&app)));
     tokio::select! {
-        () = server::serve(listener, http::router(app)) => {}
+        () = server::serve(listener, http::router(app), behind_proxy) => {}
         result = tokio::signal::ctrl_c() => result?,
     }
     Ok(())

@@ -21,18 +21,18 @@ fn token_from(headers: &HeaderMap) -> Option<&str> {
 
 // A fixed Host blocks DNS rebinding; a fixed Origin blocks another port on the same IP.
 pub(super) async fn same_origin(State(app): Shared, request: Request, next: Next) -> Response {
-    let expected = app.config.address.to_string();
+    let address = app.config.address.to_string();
+    let plain_origin = format!("http://{address}");
+    let public = app.config.public.as_ref();
     let headers = request.headers();
     let host_matches = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
-        == Some(&expected);
+        .is_some_and(|host| host == address || public.is_some_and(|public| host == public.host));
     let origin_matches = headers.get(header::ORIGIN).is_none_or(|value| {
-        value
-            .to_str()
-            .ok()
-            .and_then(|origin| origin.strip_prefix("http://"))
-            == Some(&expected)
+        value.to_str().is_ok_and(|origin| {
+            origin == plain_origin || public.is_some_and(|public| origin == public.origin)
+        })
     });
     if !host_matches || (request.method() != Method::GET && !origin_matches) {
         return Failure(StatusCode::FORBIDDEN, "Origin rejected".into()).into_response();

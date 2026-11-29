@@ -9,11 +9,58 @@ use crate::profile::{self, Profile};
 const DEFAULT_PORT: u16 = 3790;
 
 #[derive(Debug, Clone)]
+pub struct PublicOrigin {
+    pub origin: String,
+    pub host: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct Config {
     pub home: PathBuf,
     pub address: SocketAddr,
+    pub public: Option<PublicOrigin>,
     pub machine: String,
     pub profiles: Vec<Profile>,
+}
+
+impl PublicOrigin {
+    pub fn parse(text: &str) -> Result<Self> {
+        let host = text
+            .strip_prefix("https://")
+            .context("RC_PUBLIC_ORIGIN must start with https://")?
+            .to_ascii_lowercase();
+        let (name, port) = match host.split_once(':') {
+            Some((name, port)) => (name, Some(port)),
+            None => (host.as_str(), None),
+        };
+        if let Some(port) = port {
+            let number: u16 = port
+                .parse()
+                .context("RC_PUBLIC_ORIGIN has an invalid port")?;
+            if number == 0 || number == 443 {
+                bail!("RC_PUBLIC_ORIGIN must omit the port when it is 443, and cannot use 0");
+            }
+        }
+        let is_name = name.contains('.')
+            && name.parse::<IpAddr>().is_err()
+            && name.split('.').all(|label| {
+                !label.is_empty()
+                    && !label.starts_with('-')
+                    && !label.ends_with('-')
+                    && label.chars().all(|letter| {
+                        letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '-'
+                    })
+            });
+        if !is_name {
+            bail!(
+                "RC_PUBLIC_ORIGIN must be https://<machine>.<tailnet>.ts.net: a host name only, no path, wildcard or IP"
+            );
+        }
+        Ok(Self {
+            origin: format!("https://{host}"),
+            host,
+        })
+    }
 }
 
 impl Config {
@@ -23,6 +70,15 @@ impl Config {
         let ip: IpAddr = host.parse().context("RC_HOST must be an IP address")?;
         if !is_allowed_bind(ip) {
             bail!("RC_HOST must be a Tailscale IP (100.64.0.0/10) or loopback");
+        }
+        let public = std::env::var("RC_PUBLIC_ORIGIN")
+            .ok()
+            .filter(|text| !text.is_empty())
+            .map(|text| PublicOrigin::parse(&text))
+            .transpose()?;
+        // Only local processes may reach the daemon behind the proxy; on the Tailscale IP anyone in the tailnet would bypass it.
+        if public.is_some() && !ip.is_loopback() {
+            bail!("RC_PUBLIC_ORIGIN requires RC_HOST to be loopback (127.0.0.1)");
         }
         let port = match std::env::var("RC_PORT") {
             Ok(text) => text.parse().context("Invalid RC_PORT")?,
@@ -37,6 +93,7 @@ impl Config {
         Ok(Self {
             home,
             address: SocketAddr::new(ip, port),
+            public,
             machine,
             profiles,
         })

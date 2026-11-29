@@ -28,7 +28,8 @@ Only the latest version of the main branch receives fixes.
 | Access from outside your network | the daemon only listens on a Tailscale IP (`100.64.0.0/10`) or loopback |
 | Unauthorized device | single-use pairing link (5 minutes) and a per-device token, sent only in `Authorization: Bearer`; the server stores only the hash |
 | Malicious website in the browser | `Host` and `Origin` check, token in a header (no cookie) and a CSP without inline code |
-| Unauthenticated network peer tying up the daemon | at most 128 connections (32 per address), 10 s for the header and 30 s for the body |
+| Unauthenticated network peer tying up the daemon | at most 128 connections (32 per address; with HTTPS the cap is 128 in total), 10 s for the header and 30 s for the body |
+| DNS rebinding or a cross-origin request | with HTTPS, `RC_PUBLIC_ORIGIN` adds one exact `Host` and `Origin`, compared in full: no wildcard, no suffix, every other name refused. The daemon then listens on loopback only |
 | Wrong file passed off as an image | type checked by content, server-generated name, size and age (24 hours) limits |
 | Approving without seeing | the permission card shows the whole request; control characters and text-direction characters are shown escaped |
 | Text typed blindly into a pane | the app refuses to send while a request is open and re-checks the state before each step |
@@ -45,8 +46,14 @@ only offers the always-ask and plan-only modes.
 - Another program of your user: it already reads the configuration and writes to the bridge queue, and any process
   that writes to `~/.config/agent-remote/inbox/<session>/` sends a prompt as if it were you.
 - Whoever administers your Tailscale network and its ACLs.
-- There is no TLS of its own: encryption is Tailscale's. Do not expose the port outside it.
-- Several peers on your tailnet together can still tie up the connections and make the app unavailable.
+- There is no TLS of its own: encryption is Tailscale's (WireGuard, or HTTPS from `tailscale serve` when you opt in).
+  Do not expose the port outside it, and never use Tailscale Funnel: it publishes the service to the internet.
+- With HTTPS, the machine name goes to the public Certificate Transparency log. Rename the machine first if the name
+  is sensitive. The daemon trusts nothing but the proxy: it listens on loopback only, and it ignores forwarding
+  headers because any local process could forge them.
+- Several peers on your tailnet together can still tie up the connections and make the app unavailable. With HTTPS
+  every connection comes from `127.0.0.1`, so a single peer can do it alone, for as long as it keeps opening
+  connections. The remedy is the tailnet ACL: only your own devices should reach the machine.
 - Hostile content reaching an agent session (a file, a web page, a message from another agent) can try to push the
   model into asking for a permission. The card shows the whole request, but you are the one who decides.
 

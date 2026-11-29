@@ -17,7 +17,10 @@ const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 const ACCEPT_RETRY: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Default)]
-struct Peers(Arc<Mutex<HashMap<IpAddr, usize>>>);
+struct Peers {
+    open: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    limit: usize,
+}
 
 #[derive(Debug)]
 struct Seat {
@@ -27,9 +30,9 @@ struct Seat {
 
 impl Peers {
     fn seat(&self, address: IpAddr) -> Option<Seat> {
-        let mut open = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         let count = open.entry(address).or_default();
-        if *count >= MAX_PER_PEER {
+        if *count >= self.limit {
             return None;
         }
         *count = count.saturating_add(1);
@@ -43,7 +46,11 @@ impl Peers {
 
 impl Drop for Seat {
     fn drop(&mut self) {
-        let mut open = self.peers.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut open = self
+            .peers
+            .open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some(count) = open.get_mut(&self.address) {
             *count = count.saturating_sub(1);
             if *count == 0 {
@@ -54,9 +61,19 @@ impl Drop for Seat {
 }
 
 // axum::serve arms no header timeout: an unpaired peer could hold connections forever.
-pub async fn serve(listener: TcpListener, router: Router) {
+// Behind `tailscale serve` every connection comes from 127.0.0.1, so the per-peer count would be one cap for the whole
+// tailnet and the owner's own streams would eat it. It is lifted to the global cap; forwarding headers are not trusted
+// because any local process could forge them.
+pub async fn serve(listener: TcpListener, router: Router, behind_proxy: bool) {
     let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
-    let peers = Peers::default();
+    let peers = Peers {
+        limit: if behind_proxy {
+            MAX_CONNECTIONS
+        } else {
+            MAX_PER_PEER
+        },
+        ..Peers::default()
+    };
     loop {
         // The semaphore is never closed.
         let Ok(slot) = Arc::clone(&slots).acquire_owned().await else {

@@ -24,9 +24,12 @@ fn reply(app: &App, command: &str) -> Result<String> {
     match command.split_once(' ').unwrap_or((command, "")) {
         ("pair", _) => {
             let code = app.auth.new_pairing_code()?;
+            let origin = app.config.public.as_ref().map_or_else(
+                || format!("http://{}", app.config.address),
+                |public| public.origin.clone(),
+            );
             Ok(format!(
-                "http://{}/#pair={code}\nValid for 5 minutes, single use.\n",
-                app.config.address
+                "{origin}/#pair={code}\nValid for 5 minutes, single use.\n"
             ))
         }
         ("devices", _) => {
@@ -115,7 +118,7 @@ pub fn call(path: &Path, command: &str) -> Result<()> {
     if command == "pair"
         && output.is_terminal()
         && let Some(link) = answer.lines().next()
-        && link.starts_with("http://")
+        && (link.starts_with("http://") || link.starts_with("https://"))
     {
         output.write_all(qr(link)?.as_bytes())?;
     }
