@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { disablePush, enablePush, loadPush, testPush, type PushView } from '../../api/push';
+import { disablePush, enablePush, loadPush, PUSH_KINDS, saveMuted, testPush, type PushKind, type PushView } from '../../api/push';
 import { t } from '../../i18n';
 import { localeStore } from '../../i18n/locale';
 import { act } from '../../lib/act';
 import { notify } from '../../lib/notices';
 import { useStore } from '../../lib/store';
-import { Group, Setting } from './parts';
+import { Group, Setting, Toggle } from './parts';
 
 export function NotificationsGroup() {
   const [view, setView] = useState<PushView | null>(null);
@@ -41,14 +41,32 @@ export function NotificationsGroup() {
     });
   }
 
+  function choose(current: PushView, kind: PushKind, on: boolean) {
+    const muted = on ? current.muted.filter(item => item !== kind) : [...current.muted, kind];
+    setView({ ...current, muted });
+    saveMuted(muted).catch(function revert(error: unknown) {
+      setView(current);
+      notify(error instanceof Error ? error.message : String(error), 'error');
+    });
+  }
+
   if (!view) return null;
   return (
-    <Group title={t('push.title')}>
-      <Setting label={t('push.status')} value={view.on ? t('push.on') : t('push.off')} />
-      {view.block ? <p className="m-0 px-4 pb-3.5 text-14 leading-5 text-muted">{t(`push.${view.block}`)}</p> : null}
-      {!view.block && !view.on ? <Setting label={t('push.enable')} onClick={turnOn} /> : null}
-      {view.on ? <Setting label={t('push.test')} onClick={sendTest} /> : null}
-      {view.on ? <Setting label={t('push.disable')} onClick={turnOff} /> : null}
-    </Group>
+    <>
+      <Group title={t('push.title')}>
+        <Setting label={t('push.status')} value={view.on ? t('push.on') : t('push.off')} />
+        {view.block ? <p className="m-0 px-4 pb-3.5 text-14 leading-5 text-muted">{t(`push.${view.block}`)}</p> : null}
+        {!view.block && !view.on ? <Setting label={t('push.enable')} onClick={turnOn} /> : null}
+        {view.on ? <Setting label={t('push.test')} onClick={sendTest} /> : null}
+        {view.on ? <Setting label={t('push.disable')} onClick={turnOff} /> : null}
+      </Group>
+      {view.on ? (
+        <Group title={t('push.kinds')}>
+          {PUSH_KINDS.map(kind => (
+            <Toggle key={kind} label={t(`push.kind.${kind}`)} hint={t(`push.kindHint.${kind}`)} on={!view.muted.includes(kind)} onChange={on => choose(view, kind, on)} />
+          ))}
+        </Group>
+      ) : null}
+    </>
   );
 }

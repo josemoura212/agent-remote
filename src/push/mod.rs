@@ -41,7 +41,8 @@ const TTL: Duration = Duration::from_mins(10);
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 const TOPIC_CHARS: usize = 22;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Kind {
     Waiting,
     Finished,
@@ -95,6 +96,8 @@ struct Subscription {
     p256dh: String,
     auth: String,
     lang: Lang,
+    #[serde(default)]
+    muted: Vec<Kind>,
 }
 
 // The endpoint is a capability URL and the keys decrypt nothing but still identify the device: never printed.
@@ -278,10 +281,46 @@ impl Push {
             p256dh: p256dh.to_owned(),
             auth: auth.to_owned(),
             lang,
+            muted: Vec::new(),
         };
         subscription.keys()?;
         let mut state = self.lock();
-        state.subscriptions.insert(device.to_owned(), subscription);
+        // The page re-sends its subscription on every visit: the kinds chosen before must survive it.
+        let muted = state
+            .subscriptions
+            .get(device)
+            .map(|current| current.muted.clone())
+            .unwrap_or_default();
+        state.subscriptions.insert(
+            device.to_owned(),
+            Subscription {
+                muted,
+                ..subscription
+            },
+        );
+        self.save(&state.subscriptions)
+    }
+
+    pub fn muted(&self, device: &str) -> Vec<Kind> {
+        self.lock()
+            .subscriptions
+            .get(device)
+            .map(|subscription| subscription.muted.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn set_muted(&self, device: &str, muted: &[Kind]) -> Result<()> {
+        let mut state = self.lock();
+        let Some(subscription) = state.subscriptions.get_mut(device) else {
+            bail!("This device is not subscribed");
+        };
+        let mut kinds: Vec<Kind> = Vec::new();
+        for kind in muted {
+            if *kind != Kind::Test && !kinds.contains(kind) {
+                kinds.push(*kind);
+            }
+        }
+        subscription.muted = kinds;
         self.save(&state.subscriptions)
     }
 
@@ -341,7 +380,9 @@ impl Push {
         state.sent.insert(key, now);
         let devices: Vec<String> = state
             .subscriptions
-            .keys()
+            .iter()
+            .filter(|(_, subscription)| !subscription.muted.contains(&kind))
+            .map(|(device, _)| device)
             .filter(|device| paired.contains(*device))
             .filter(|device| {
                 state

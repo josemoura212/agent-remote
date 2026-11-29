@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::push::{Lang, TestRefusal};
+use crate::push::{Kind, Lang, TestRefusal};
 
 use super::guard::DeviceId;
 use super::{Failure, Shared};
@@ -22,6 +22,11 @@ pub(super) struct SubscriptionRequest {
     lang: Lang,
 }
 
+#[derive(Debug, Deserialize)]
+pub(super) struct KindsRequest {
+    muted: Vec<Kind>,
+}
+
 pub(super) async fn push_status(
     State(app): Shared,
     Extension(DeviceId(device)): Extension<DeviceId>,
@@ -32,6 +37,7 @@ pub(super) async fn push_status(
         "publicKey": app.push.public_key(),
         "subscribed": subscribed,
         "enabled": subscribed,
+        "muted": app.push.muted(&device),
     }))
 }
 
@@ -47,6 +53,15 @@ pub(super) async fn push_subscribe(
         &body.keys.auth,
         body.lang,
     )?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn push_kinds(
+    State(app): Shared,
+    Extension(DeviceId(device)): Extension<DeviceId>,
+    Json(body): Json<KindsRequest>,
+) -> Result<StatusCode, Failure> {
+    app.push.set_muted(&device, &body.muted)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

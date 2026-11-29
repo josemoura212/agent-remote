@@ -35,6 +35,7 @@ const EXACT: Record<string, Translation> = {
   'Invalid effort: use low, medium, high, xhigh or max': ['Raciocínio inválido: use low, medium, high, xhigh ou max', 'Razonamiento no válido: usa low, medium, high, xhigh o max'],
   'Mode not allowed: use default or plan': ['Modo não permitido: use default ou plan', 'Modo no permitido: usa default o plan'],
   'Nothing to change': ['Nada para mudar', 'Nada que cambiar'],
+  'This device is not subscribed': ['Este aparelho não está com notificações ligadas', 'Este dispositivo no tiene las notificaciones activadas'],
   'Session not found': ['Sessão não encontrada', 'Sesión no encontrada'],
   'Session ended': ['Sessão encerrada', 'Sesión terminada'],
   'Invalid session': ['Sessão inválida', 'Sesión no válida'],

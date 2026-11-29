@@ -4,9 +4,14 @@ import { api } from './client';
 
 export type PushBlock = 'insecure' | 'iosHome' | 'unsupported' | 'denied' | 'serverOff';
 
+export type PushKind = 'waiting' | 'finished' | 'ended' | 'stuck';
+
+export const PUSH_KINDS: PushKind[] = ['waiting', 'finished', 'stuck', 'ended'];
+
 export interface PushView {
   block: PushBlock | null;
   on: boolean;
+  muted: PushKind[];
 }
 
 interface PushStatus {
@@ -14,6 +19,7 @@ interface PushStatus {
   publicKey: string | null;
   subscribed: boolean;
   enabled: boolean;
+  muted?: PushKind[];
 }
 
 interface NavigatorStandalone extends Navigator {
@@ -72,14 +78,14 @@ async function subscribeTo(publicKey: string) {
 // Re-sends the subscription so the server always has the current key, endpoint and language.
 export async function loadPush(): Promise<PushView> {
   const block = clientBlock();
-  if (block) return { block, on: false };
+  if (block) return { block, on: false, muted: [] };
   const status = await api<PushStatus>('/api/push');
-  if (!status.available || !status.publicKey) return { block: 'serverOff', on: false };
-  if (Notification.permission !== 'granted') return { block: null, on: false };
+  if (!status.available || !status.publicKey) return { block: 'serverOff', on: false, muted: [] };
+  if (Notification.permission !== 'granted') return { block: null, on: false, muted: [] };
   const { pushManager } = await registration();
-  if ((await pushManager.getSubscription()) === null) return { block: null, on: false };
+  if ((await pushManager.getSubscription()) === null) return { block: null, on: false, muted: [] };
   await publish(await subscribeTo(status.publicKey));
-  return { block: null, on: true };
+  return { block: null, on: true, muted: status.muted ?? [] };
 }
 
 // Runs inside the click: the permission prompt only appears after a user gesture.
@@ -101,4 +107,8 @@ export async function disablePush() {
 
 export async function testPush() {
   await api('/api/push/test', 'POST', {});
+}
+
+export async function saveMuted(muted: PushKind[]) {
+  await api('/api/push/kinds', 'PUT', { muted });
 }
