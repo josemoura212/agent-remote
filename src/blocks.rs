@@ -76,14 +76,14 @@ fn add_note(notes: &mut Vec<String>, tag: &str, body: &str) {
                 command.push(' ');
                 command.push_str(&line);
             } else {
-                notes.push(format!("Bloco oculto: {tag}"));
+                notes.push(format!("Hidden block: {tag}"));
             }
         }
         "bash-input" => notes.push(format!("! {line}")),
         "local-command-stdout" | "local-command-stderr" | "bash-stdout" | "bash-stderr"
             if !line.is_empty() =>
         {
-            notes.push(format!("Saída: {line}"));
+            notes.push(format!("Output: {line}"));
         }
         "task-notification" => {
             let summary = body
@@ -91,16 +91,16 @@ fn add_note(notes: &mut Vec<String>, tag: &str, body: &str) {
                 .and_then(|(_, rest)| rest.split_once("</summary>"))
                 .map(|(summary, _)| first_line(summary));
             notes.push(summary.map_or_else(
-                || "Aviso de tarefa".to_owned(),
-                |summary| format!("Aviso de tarefa: {summary}"),
+                || "Task notice".to_owned(),
+                |summary| format!("Task notice: {summary}"),
             ));
         }
         "teammate-message" | "agent-message" | "cross-session-message" => {
-            notes.push(format!("Recado de outro agente: {line}"));
+            notes.push(format!("Message from another agent: {line}"));
         }
         "command-message" => {}
         // The model reads the block: the person on the phone must know something was left out.
-        _ => notes.push(format!("Bloco oculto: {tag}")),
+        _ => notes.push(format!("Hidden block: {tag}")),
     }
 }
 
@@ -135,7 +135,7 @@ pub(crate) fn split(text: &str) -> (String, Vec<String>) {
     let shown = kept.trim_matches(['\n', '\r']).to_owned();
     // A lone block that produced no note would vanish without the phone knowing.
     if notes.is_empty() && shown.trim().is_empty() && !text.trim().is_empty() {
-        notes.push("Bloco oculto".to_owned());
+        notes.push("Hidden block".to_owned());
     }
     (shown, notes)
 }

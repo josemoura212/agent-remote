@@ -155,7 +155,7 @@ impl Profile {
 
     fn from_raw(raw: Raw, home: &Path) -> Result<Self> {
         if !is_id(&raw.id) {
-            bail!("Perfil com id inválido (use a-z, 0-9, - e _, até {MAX_ID_LEN})");
+            bail!("Invalid profile id (use a-z, 0-9, - and _, up to {MAX_ID_LEN})");
         }
         let id = raw.id;
         let command = raw.command.unwrap_or_else(|| match raw.kind {
@@ -163,13 +163,13 @@ impl Profile {
             Kind::Terminal => Vec::new(),
         });
         if raw.kind == Kind::Claude && command.is_empty() {
-            bail!("Perfil {id}: o tipo claude precisa de command");
+            bail!("Profile {id}: type claude needs a command");
         }
         let names = raw.env.keys().chain(raw.env_files.keys());
         if names.into_iter().any(|name| !is_name(name))
             || raw.unset.iter().any(|name| !is_pattern(name))
         {
-            bail!("Perfil {id}: nome de variável inválido");
+            bail!("Profile {id}: invalid variable name");
         }
         Ok(Self {
             label: raw
@@ -260,10 +260,10 @@ impl Profile {
             .collect();
         for (name, path) in &self.env_files {
             let content = std::fs::read_to_string(path)
-                .with_context(|| format!("Arquivo de segredo de {name} ausente"))?;
+                .with_context(|| format!("Secret file for {name} is missing"))?;
             let value = content.trim();
             if value.is_empty() {
-                bail!("Arquivo de segredo de {name} vazio");
+                bail!("Secret file for {name} is empty");
             }
             resolved.push((name.clone(), value.to_owned()));
         }
@@ -341,9 +341,9 @@ pub fn load(dir: &Path, home: &Path) -> Result<Vec<Profile>> {
     let text = match std::fs::read_to_string(dir.join("profiles.json")) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(profiles),
-        Err(error) => return Err(error).context("não consegui ler profiles.json"),
+        Err(error) => return Err(error).context("could not read profiles.json"),
     };
-    let raws: Vec<Raw> = serde_json::from_str(&text).context("profiles.json inválido")?;
+    let raws: Vec<Raw> = serde_json::from_str(&text).context("invalid profiles.json")?;
     for raw in raws {
         let profile = Profile::from_raw(raw, home)?;
         match profiles.iter_mut().find(|slot| slot.id == profile.id) {

@@ -19,13 +19,13 @@ pub struct Config {
 impl Config {
     pub fn from_env() -> Result<Self> {
         let host = std::env::var("RC_HOST")
-            .context("RC_HOST obrigatório: o IP do Tailscale (tailscale ip -4)")?;
-        let ip: IpAddr = host.parse().context("RC_HOST precisa ser um IP")?;
+            .context("RC_HOST is required: your Tailscale IP (tailscale ip -4)")?;
+        let ip: IpAddr = host.parse().context("RC_HOST must be an IP address")?;
         if !is_allowed_bind(ip) {
-            bail!("RC_HOST precisa ser um IP do Tailscale (100.64.0.0/10) ou loopback");
+            bail!("RC_HOST must be a Tailscale IP (100.64.0.0/10) or loopback");
         }
         let port = match std::env::var("RC_PORT") {
-            Ok(text) => text.parse().context("RC_PORT inválida")?,
+            Ok(text) => text.parse().context("Invalid RC_PORT")?,
             Err(_) => DEFAULT_PORT,
         };
         let machine = std::env::var("RC_NAME")
@@ -58,7 +58,7 @@ fn is_allowed_bind(ip: IpAddr) -> bool {
 }
 
 pub fn home_dir() -> Result<PathBuf> {
-    let home = std::env::var_os("HOME").context("HOME não definido")?;
+    let home = std::env::var_os("HOME").context("HOME is not set")?;
     Ok(PathBuf::from(home))
 }
 
@@ -78,6 +78,6 @@ fn create_config_dir(home: &Path) -> Result<()> {
 }
 
 pub fn admin_socket() -> Result<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR não definido")?;
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
     Ok(PathBuf::from(runtime).join("agent-remote.sock"))
 }

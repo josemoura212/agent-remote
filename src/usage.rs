@@ -17,8 +17,8 @@ const CACHE_FOR: Duration = Duration::from_mins(1);
 // The file only changes when a session redraws the statusline: too old is not current usage.
 const STATUSLINE_FRESH: Duration = Duration::from_mins(15);
 const WINDOWS: [(&str, &str); 2] = [
-    ("five_hour", "Claude, 5 horas"),
-    ("seven_day", "Claude, semana"),
+    ("five_hour", "Claude, 5 hours"),
+    ("seven_day", "Claude, week"),
 ];
 
 fn limit(name: &str, left: f64, resets_at: &Value) -> Value {
@@ -113,8 +113,8 @@ fn spending_line(label: &str, line: &str) -> Vec<Value> {
             continue;
         }
         let name = match key {
-            "dia" => "pessoal, dia",
-            "semana" => "pessoal, semana",
+            "dia" => "personal, day",
+            "semana" => "personal, week",
             _ => continue,
         };
         let number = |text: &str| text.parse::<f64>().ok().filter(|number| number.is_finite());
@@ -157,7 +157,7 @@ async fn run(profile: &Profile) -> Vec<Value> {
         }
         // The output is not logged: it is the user's command and may print anything.
         _ => {
-            tracing::warn!(profile = %profile.id, "comando de uso falhou");
+            tracing::warn!(profile = %profile.id, "usage command failed");
             Vec::new()
         }
     }

@@ -65,7 +65,7 @@ pub async fn serve(listener: TcpListener, router: Router) {
         let (stream, address) = match listener.accept().await {
             Ok(accepted) => accepted,
             Err(error) => {
-                tracing::error!(%error, "conexão recusada");
+                tracing::error!(%error, "connection rejected");
                 tokio::time::sleep(ACCEPT_RETRY).await;
                 continue;
             }
@@ -80,7 +80,7 @@ pub async fn serve(listener: TcpListener, router: Router) {
                 .header_read_timeout(HEADER_TIMEOUT)
                 .serve_connection(TokioIo::new(stream), service);
             if let Err(error) = connection.await {
-                tracing::debug!(%error, "conexão encerrada");
+                tracing::debug!(%error, "connection closed");
             }
             drop((slot, seat));
         });

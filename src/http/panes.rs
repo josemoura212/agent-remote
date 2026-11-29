@@ -31,7 +31,7 @@ fn reachable(number: u32) -> Result<u32, Failure> {
     if tmux::own_pane() == Some(number) {
         return Err(Failure(
             StatusCode::FORBIDDEN,
-            "Este é o painel do próprio servidor".into(),
+            "This is the server's own pane".into(),
         ));
     }
     Ok(number)
@@ -58,7 +58,7 @@ async fn writable_target(app: &App, number: u32) -> Result<Target, Failure> {
         .await
         .into_iter()
         .find(|pane| pane.number == number)
-        .ok_or_else(|| Failure(StatusCode::NOT_FOUND, "Painel não encontrado".into()))?;
+        .ok_or_else(|| Failure(StatusCode::NOT_FOUND, "Pane not found".into()))?;
     let registered: Vec<Registry> = terminal::list(&app.config.home, &app.sessions.pids())
         .into_iter()
         .filter(|entry| entry.pane() == Some(number))
@@ -66,13 +66,13 @@ async fn writable_target(app: &App, number: u32) -> Result<Target, Failure> {
     if registered.iter().any(Registry::is_waiting)
         || tmux::shows_dialog(&tmux::screen(number).await?)
     {
-        return Err(refused("Há um pedido aberto: responda pela Tela"));
+        return Err(refused("A request is open: answer it from the Screen view"));
     }
     if !registered.is_empty() {
         Ok(Target::Claude)
     } else if pane.may_be_claude() {
         Err(refused(
-            "Não sei o estado deste Claude: use as teclas na Tela",
+            "Unknown state for this Claude: use the keys in the Screen view",
         ))
     } else if pane.is_shell() {
         Ok(Target::Shell)
@@ -81,7 +81,7 @@ async fn writable_target(app: &App, number: u32) -> Result<Target, Failure> {
     } else {
         // Without bracketed paste text arrives as keystrokes, and a "y" or "1" answers a menu.
         Err(refused(
-            "Este programa não aceita texto colado: use as teclas na Tela",
+            "This program does not accept pasted text: use the keys in the Screen view",
         ))
     }
 }
@@ -99,7 +99,7 @@ pub(super) async fn pane_input(
     if target == Target::Shell && !images.is_empty() {
         return Err(Failure(
             StatusCode::BAD_REQUEST,
-            "Imagem só vai para um agente".into(),
+            "Images can only be sent to an agent".into(),
         ));
     }
     let is_other = target == Target::Other;
@@ -107,7 +107,7 @@ pub(super) async fn pane_input(
     if is_other && body.text.contains('\n') {
         return Err(Failure(
             StatusCode::BAD_REQUEST,
-            "Neste programa, mande uma linha por vez".into(),
+            "Send one line at a time to this program".into(),
         ));
     }
     // Pasted alone the path becomes an attachment in Claude; typed, it would be plain text.
@@ -143,7 +143,7 @@ async fn same_target(app: &App, number: u32, expected: Target) -> Result<(), Fai
     }
     Err(Failure(
         StatusCode::CONFLICT,
-        "A tela mudou durante o envio: confira pela Tela".into(),
+        "The screen changed while sending: check the Screen view".into(),
     ))
 }
 

@@ -78,7 +78,7 @@ pub(super) async fn events(
         return Ok(sse(until_revoked(app, device, revoked, events)).into_response());
     }
     let entry = terminal_entry(&app, &id)
-        .ok_or_else(|| Failure(StatusCode::NOT_FOUND, "Sessão não encontrada".into()))?;
+        .ok_or_else(|| Failure(StatusCode::NOT_FOUND, "Session not found".into()))?;
     let (sender, receiver) = mpsc::channel(256);
     tokio::spawn(terminal::follow(entry.transcript(&app.config.home), sender));
     let events = ReceiverStream::new(receiver);

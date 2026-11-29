@@ -41,7 +41,7 @@ pub struct Auth {
 
 pub fn random_token() -> Result<String> {
     let mut bytes = [0_u8; 24];
-    getrandom::fill(&mut bytes).context("falha ao gerar número aleatório")?;
+    getrandom::fill(&mut bytes).context("could not generate a random number")?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
@@ -70,7 +70,7 @@ impl Auth {
             .create(dir)?;
         let file = dir.join("devices.json");
         let devices = match fs::read(&file) {
-            Ok(bytes) => serde_json::from_slice(&bytes).context("devices.json corrompido")?,
+            Ok(bytes) => serde_json::from_slice(&bytes).context("devices.json is corrupted")?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(error.into()),
         };

@@ -22,7 +22,7 @@ pub struct Image {
 
 impl Image {
     pub fn base64(&self) -> Result<String> {
-        let bytes = std::fs::read(&self.path).context("imagem indisponível")?;
+        let bytes = std::fs::read(&self.path).context("image unavailable")?;
         Ok(STANDARD.encode(bytes))
     }
 }
@@ -65,7 +65,7 @@ fn prune(folder: &Path) {
 
 pub fn save(home: &Path, bytes: &[u8]) -> Result<String> {
     let Some((extension, _)) = kind_of(bytes) else {
-        bail!("Só aceito imagem PNG, JPEG, GIF ou WebP");
+        bail!("Only PNG, JPEG, GIF or WebP images are accepted");
     };
     let folder = dir(home);
     std::fs::DirBuilder::new()
@@ -74,7 +74,7 @@ pub fn save(home: &Path, bytes: &[u8]) -> Result<String> {
         .create(&folder)?;
     prune(&folder);
     let mut random = [0; NAME_BYTES];
-    getrandom::fill(&mut random).map_err(|error| anyhow::anyhow!("sem aleatório: {error}"))?;
+    getrandom::fill(&mut random).map_err(|error| anyhow::anyhow!("no randomness: {error}"))?;
     let name = format!("{}.{extension}", URL_SAFE_NO_PAD.encode(random));
     std::fs::OpenOptions::new()
         .write(true)
@@ -88,23 +88,23 @@ pub fn save(home: &Path, bytes: &[u8]) -> Result<String> {
 pub fn find(home: &Path, name: &str) -> Result<Image> {
     // The name comes from the phone and becomes a path: no slash and a single dot.
     let Some((stem, extension)) = name.split_once('.') else {
-        bail!("Imagem inválida");
+        bail!("Invalid image");
     };
     let media_type = match extension {
         "png" => "image/png",
         "jpg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
-        _ => bail!("Imagem inválida"),
+        _ => bail!("Invalid image"),
     };
     let is_plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     if stem.is_empty() || !stem.chars().all(is_plain) {
-        bail!("Imagem inválida");
+        bail!("Invalid image");
     }
     prune(&dir(home));
     let path = dir(home).join(name);
     if !path.is_file() {
-        bail!("A imagem expirou: envie de novo");
+        bail!("The image expired: send it again");
     }
     Ok(Image { path, media_type })
 }

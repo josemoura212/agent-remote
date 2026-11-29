@@ -7,12 +7,12 @@ use agent_remote::{admin, config, http, server, tmux};
 use anyhow::{Context, Result, bail};
 use tokio::net::TcpListener;
 
-const HELP: &str = "agent-remote             sobe o daemon (RC_HOST obrigatório)
-agent-remote init [nome] abre neste terminal uma sessão tmux visível no app (i)
-agent-remote pair        gera um link de pareamento (p)
-agent-remote devices     lista os aparelhos (d)
-agent-remote revoke <id> revoga um aparelho (r)
-agent-remote help        mostra esta ajuda
+const HELP: &str = "agent-remote             start the daemon (RC_HOST required)
+agent-remote init [name] open here a tmux session visible in the app (i)
+agent-remote pair        create a pairing link (p)
+agent-remote devices     list paired devices (d)
+agent-remote revoke <id> revoke a device (r)
+agent-remote help        show this help
 ";
 
 async fn daemon() -> Result<()> {
@@ -20,9 +20,9 @@ async fn daemon() -> Result<()> {
     // Bind the port before the socket: a second instance fails without stealing the first one's socket.
     let listener = TcpListener::bind(config.address)
         .await
-        .with_context(|| format!("não consegui abrir {}", config.address))?;
+        .with_context(|| format!("could not bind {}", config.address))?;
     let socket = admin::bind(&config::admin_socket()?)?;
-    tracing::info!(address = %config.address, "agent-remote no ar");
+    tracing::info!(address = %config.address, "agent-remote is up");
     let app = Arc::new(App::new(config)?);
     tokio::spawn(admin::listen(Arc::clone(&app), socket));
     tokio::spawn(http::sample_usage(Arc::clone(&app)));
@@ -52,10 +52,10 @@ fn main() -> Result<()> {
         Some("pair" | "p") => admin_command("pair"),
         Some("devices" | "d") => admin_command("devices"),
         Some("revoke" | "r") => {
-            let id = words.next().context("use: agent-remote revoke <id>")?;
+            let id = words.next().context("usage: agent-remote revoke <id>")?;
             admin_command(&format!("revoke {id}"))
         }
         Some("help" | "-h" | "--help") => Ok(std::io::stdout().write_all(HELP.as_bytes())?),
-        Some(other) => bail!("Comando desconhecido: {other}. Veja agent-remote help"),
+        Some(other) => bail!("Unknown command: {other}. See agent-remote help"),
     }
 }

@@ -17,10 +17,12 @@ pub(super) async fn pair(
     State(app): Shared,
     Json(body): Json<PairRequest>,
 ) -> Result<Json<Value>, Failure> {
-    let token = app
-        .auth
-        .pair(&body.code, &body.name)?
-        .ok_or_else(|| Failure(StatusCode::UNAUTHORIZED, "Link usado ou vencido".into()))?;
+    let token = app.auth.pair(&body.code, &body.name)?.ok_or_else(|| {
+        Failure(
+            StatusCode::UNAUTHORIZED,
+            "Link already used or expired".into(),
+        )
+    })?;
     Ok(Json(json!({ "token": token })))
 }
 
@@ -40,10 +42,7 @@ pub(super) async fn revoke(
     if app.auth.revoke(&id)? {
         Ok(StatusCode::OK)
     } else {
-        Err(Failure(
-            StatusCode::NOT_FOUND,
-            "Aparelho não encontrado".into(),
-        ))
+        Err(Failure(StatusCode::NOT_FOUND, "Device not found".into()))
     }
 }
 

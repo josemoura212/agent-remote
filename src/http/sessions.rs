@@ -65,14 +65,14 @@ pub(super) async fn create(
     let profile = app
         .config
         .profile(&body.profile)
-        .ok_or_else(|| Failure(StatusCode::BAD_REQUEST, "Perfil desconhecido".into()))?;
+        .ok_or_else(|| Failure(StatusCode::BAD_REQUEST, "Unknown profile".into()))?;
     if profile.kind == Kind::Terminal {
         // The app sends model and effort to any profile, and they have no use here. A written request,
         // however, must not vanish silently.
         if !body.first_message.trim().is_empty() {
             return Err(Failure(
                 StatusCode::BAD_REQUEST,
-                "Este perfil abre um terminal e não aceita primeiro pedido".into(),
+                "This profile opens a terminal and takes no first message".into(),
             ));
         }
         let cwd = validate_cwd(&app.config, &body.cwd, profile)?;
@@ -88,7 +88,7 @@ fn owned(app: &App, id: &str) -> Result<Arc<Session>, Failure> {
     app.sessions.get(id).ok_or_else(|| {
         Failure(
             StatusCode::CONFLICT,
-            "Sessão do terminal ou inexistente: só leitura".into(),
+            "Terminal or unknown session: read-only".into(),
         )
     })
 }
@@ -168,7 +168,7 @@ pub(super) async fn take_over(
     if !is_first {
         return Err(Failure(
             StatusCode::CONFLICT,
-            "Esta sessão já está sendo retomada".into(),
+            "This session is already being resumed".into(),
         ));
     }
     // Own task: if the phone disconnects after SIGTERM, the pane must still open.

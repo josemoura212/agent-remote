@@ -91,7 +91,9 @@ fn kept_arguments(arguments: &[String]) -> Result<Vec<String>> {
             }
         } else {
             // An unknown option may be a restriction: resuming without it would allow more than the original.
-            bail!("A sessão usa a opção {flag}, que o app não sabe repassar: retome pelo terminal");
+            bail!(
+                "The session uses option {flag}, which the app cannot carry over: resume it in a terminal"
+            );
         }
     }
     Ok(kept)
@@ -99,7 +101,7 @@ fn kept_arguments(arguments: &[String]) -> Result<Vec<String>> {
 
 fn original_arguments(pid: u32) -> Result<Vec<String>> {
     let raw = std::fs::read(format!("/proc/{pid}/cmdline"))
-        .context("não consegui ler os argumentos da sessão")?;
+        .context("could not read the session arguments")?;
     let mut parts = raw
         .split(|byte| *byte == 0)
         .map(|part| String::from_utf8_lossy(part).into_owned())
@@ -108,7 +110,7 @@ fn original_arguments(pid: u32) -> Result<Vec<String>> {
         parts.pop();
     }
     let mut parts = parts.into_iter();
-    let program = parts.next().context("sessão sem linha de comando")?;
+    let program = parts.next().context("session has no command line")?;
     // npm install: node's first argument is claude itself.
     if Path::new(&program)
         .file_name()
@@ -133,9 +135,7 @@ fn profile_of(config: &Config, pid: u32) -> Result<&Profile> {
                     .find(|profile| profile.kind == Kind::Claude && profile.matches_host(host))
             },
         )
-        .context(
-            "Nenhum perfil do tipo claude corresponde a esta sessão: configure o profiles.json",
-        )?;
+        .context("No claude profile matches this session: configure profiles.json")?;
     if host.is_none() {
         // Without its own address the session falls to the default profile, which unsets these and switches accounts.
         let missing: Vec<&str> = PROVIDER_VARS
@@ -143,7 +143,9 @@ fn profile_of(config: &Config, pid: u32) -> Result<&Profile> {
             .filter(|name| !profile.defines(name))
             .collect();
         if let Some(name) = terminal::first_set_of(pid, &missing)? {
-            bail!("A sessão usa {name}, que o perfil não define: retome pelo terminal");
+            bail!(
+                "The session uses {name}, which the profile does not set: resume it in a terminal"
+            );
         }
     }
     Ok(profile)
@@ -158,14 +160,14 @@ async fn terminate(entry: &Registry) -> Result<()> {
         .args(["-TERM", &entry.pid().to_string()])
         .status()
         .await
-        .context("não consegui rodar o kill")?;
+        .context("could not run kill")?;
     if !status.success() && entry.is_running() {
-        bail!("Não consegui encerrar a sessão original");
+        bail!("Could not end the original session");
     }
     let started = Instant::now();
     while entry.is_running() {
         if started.elapsed() >= EXIT_TIMEOUT {
-            bail!("A sessão original não saiu a tempo: nada foi aberto");
+            bail!("The original session did not exit in time: nothing was opened");
         }
         sleep(EXIT_POLL).await;
     }
@@ -176,24 +178,22 @@ fn find(config: &Config, own_pids: &[u32], session_id: &str) -> Result<Registry>
     let mut matches = terminal::list(&config.home, own_pids)
         .into_iter()
         .filter(|entry| entry.session_id() == session_id);
-    let entry = matches
-        .next()
-        .context("Sessão do terminal não encontrada")?;
+    let entry = matches.next().context("Terminal session not found")?;
     if matches.next().is_some() {
-        bail!("Esta conversa está aberta em mais de um processo: feche os extras antes");
+        bail!("This conversation is open in more than one process: close the extra ones first");
     }
     Ok(entry)
 }
 
 fn ensure_movable(entry: &Registry) -> Result<()> {
     if entry.pane().is_some() {
-        bail!("Esta sessão já está no tmux do app");
+        bail!("This session is already in the app's tmux");
     }
     // "shell" means a background command: ending claude would kill it too.
     match entry.status() {
         "idle" => Ok(()),
-        "waiting" => bail!("A sessão está esperando uma resposta no computador"),
-        _ => bail!("A sessão está trabalhando: espere ela parar"),
+        "waiting" => bail!("The session is waiting for an answer on the computer"),
+        _ => bail!("The session is working: wait for it to stop"),
     }
 }
 
@@ -206,18 +206,18 @@ pub async fn run(
     let entry = find(config, own_pids, session_id)?;
     ensure_movable(&entry)?;
     if !close_original {
-        bail!("A sessão original está aberta: confirme o fechamento dela");
+        bail!("The original session is open: confirm closing it");
     }
     // With no saved message there is nothing to resume, and ending the original would lose the session.
     if !entry.transcript(&config.home).is_file() {
-        bail!("Esta sessão ainda não tem conversa gravada");
+        bail!("This session has no saved conversation yet");
     }
     let profile = profile_of(config, entry.pid())?;
     let cwd = Path::new(entry.cwd())
         .canonicalize()
-        .context("A pasta da sessão não existe mais")?;
+        .context("The session folder no longer exists")?;
     if !profile.allows(&cwd) {
-        bail!("Este perfil não abre sessão nessa pasta");
+        bail!("This profile cannot open a session in that folder");
     }
     let mut command = profile.command().to_vec();
     command.extend(["--resume".to_owned(), session_id.to_owned()]);
@@ -243,6 +243,6 @@ pub async fn run(
         return Err(error);
     }
     launch.open(&cwd, &name).await.with_context(|| {
-        format!("A original foi encerrada, mas o tmux falhou: retome com --resume {session_id}")
+        format!("The original session was ended but tmux failed: resume with --resume {session_id}")
     })
 }

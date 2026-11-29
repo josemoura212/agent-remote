@@ -33,9 +33,9 @@ pub fn is_live(home: &Path, session_id: &str) -> bool {
 }
 
 pub async fn deliver(home: &Path, session_id: &str, command: &Value) -> Result<()> {
-    let dir = inbox(home, session_id).context("Sessão inválida")?;
+    let dir = inbox(home, session_id).context("Invalid session")?;
     if !is_live(home, session_id) {
-        bail!("A ponte desta sessão não está ativa");
+        bail!("The bridge for this session is not active");
     }
     // The mod creates folders with the default umask; the content becomes a prompt, so only the owner may enter.
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
@@ -59,7 +59,7 @@ async fn await_consumption(request: &Path) -> Result<()> {
     while request.try_exists()? {
         if started.elapsed() >= CONSUME_TIMEOUT {
             match std::fs::remove_file(request) {
-                Ok(()) => bail!("A sessão não recebeu o pedido: nada foi enviado"),
+                Ok(()) => bail!("The session did not receive the request: nothing was sent"),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
                 Err(error) => return Err(error.into()),
             }

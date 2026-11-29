@@ -38,7 +38,7 @@ pub(super) fn command(
     let (program, lead) = profile
         .command()
         .split_first()
-        .context("Perfil sem comando")?;
+        .context("Profile has no command")?;
     let mut extra = profile.args().to_vec();
     if model.is_some() {
         extra = without_option(&extra, "--model");

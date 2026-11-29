@@ -72,7 +72,7 @@ pub fn base_host_of(pid: u32) -> Option<String> {
 // Only presence leaves this function: the value is never kept or returned.
 pub fn first_set_of<'a>(pid: u32, names: &[&'a str]) -> Result<Option<&'a str>> {
     let environ = std::fs::read(format!("/proc/{pid}/environ"))
-        .context("não consegui ler o ambiente da sessão")?;
+        .context("could not read the session environment")?;
     Ok(names.iter().copied().find(|name| {
         environ.split(|byte| *byte == 0).any(|var| {
             var.strip_prefix(name.as_bytes())

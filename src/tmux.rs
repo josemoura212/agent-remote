@@ -128,7 +128,7 @@ async fn run(arguments: &[&str]) -> Result<String> {
         .args(arguments.iter().map(|argument| literal(argument)))
         .output()
         .await
-        .context("não consegui rodar o tmux")?;
+        .context("could not run tmux")?;
     if !output.status.success() {
         bail!("tmux: {}", String::from_utf8_lossy(&output.stderr).trim());
     }
@@ -218,12 +218,12 @@ async fn paste(number: u32, text: &str) -> Result<()> {
         .args(["load-buffer", "-b", &buffer, "-"])
         .stdin(Stdio::piped())
         .spawn()
-        .context("não consegui rodar o tmux")?;
+        .context("could not run tmux")?;
     let mut stdin = child.stdin.take().context("tmux sem stdin")?;
     stdin.write_all(text.as_bytes()).await?;
     drop(stdin);
     if !child.wait().await?.success() {
-        bail!("tmux recusou o texto");
+        bail!("tmux rejected the text");
     }
     run(&[
         "paste-buffer",
@@ -240,7 +240,7 @@ async fn paste(number: u32, text: &str) -> Result<()> {
 
 pub async fn send_key(number: u32, key: &str) -> Result<()> {
     if !KEYS.contains(&key) {
-        bail!("Tecla não permitida");
+        bail!("Key not allowed");
     }
     run(&["send-keys", "-t", &target(number), key]).await?;
     Ok(())
@@ -291,7 +291,7 @@ async fn spawn_pane(cwd: &Path, name: &str, command: &[String]) -> Result<u32> {
         arguments.extend(command.iter().map(String::as_str));
     }
     let created = run(&arguments).await?;
-    pane_number(created.trim()).context("tmux não devolveu o painel")
+    pane_number(created.trim()).context("tmux returned no pane")
 }
 
 fn shell_quote(value: &str) -> String {
@@ -301,7 +301,7 @@ fn shell_quote(value: &str) -> String {
 // The profile environment goes through a 0600 file in the runtime dir, read and deleted by the pane itself:
 // on the tmux command line (visible in /proc) or in the tmux server environment any process could see it.
 fn write_launcher(profile: &Profile) -> Result<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR não definido")?;
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
     let dir = Path::new(&runtime).join("agent-remote-launch");
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -386,7 +386,7 @@ pub async fn open_profile(cwd: &Path, name: &str, profile: &Profile) -> Result<u
 // Replaces this process with tmux: the current terminal shows the same session as the app.
 pub fn attach(name: Option<&str>) -> Result<()> {
     if std::env::var_os("TMUX").is_some() {
-        bail!("Você já está dentro de um tmux");
+        bail!("You are already inside tmux");
     }
     let cwd = std::env::current_dir()?;
     let folder = cwd
@@ -395,7 +395,7 @@ pub fn attach(name: Option<&str>) -> Result<()> {
     let name: String = name
         .map(str::to_owned)
         .or(folder)
-        .unwrap_or_else(|| "sessao".to_owned())
+        .unwrap_or_else(|| "session".to_owned())
         .chars()
         .map(|letter| {
             if letter.is_ascii_alphanumeric() || letter == '_' {
@@ -407,12 +407,12 @@ pub fn attach(name: Option<&str>) -> Result<()> {
         .collect();
     writeln!(
         std::io::stdout(),
-        "ok: sessão {name} visível no app. Abra o Claude aqui dentro."
+        "ok: session {name} is visible in the app. Start Claude inside it."
     )?;
     let error = std::process::Command::new("tmux")
         .args(["-L", socket(), "new-session", "-A", "-s", &name])
         .exec();
-    Err(error).context("não consegui abrir o tmux")
+    Err(error).context("could not open tmux")
 }
 
 pub async fn close(number: u32) -> Result<()> {

@@ -18,14 +18,14 @@ use crate::http::App;
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_COMMAND_BYTES: u64 = 1024;
 const ACCEPT_RETRY: Duration = Duration::from_secs(1);
-const FAILED: &str = "erro: ";
+const FAILED: &str = "error:";
 
 fn reply(app: &App, command: &str) -> Result<String> {
     match command.split_once(' ').unwrap_or((command, "")) {
         ("pair", _) => {
             let code = app.auth.new_pairing_code()?;
             Ok(format!(
-                "http://{}/#pair={code}\nVale 5 minutos, um uso.\n",
+                "http://{}/#pair={code}\nValid for 5 minutes, single use.\n",
                 app.config.address
             ))
         }
@@ -37,11 +37,11 @@ fn reply(app: &App, command: &str) -> Result<String> {
             Ok(text)
         }
         ("revoke", id) => Ok(if app.auth.revoke(id)? {
-            "revogado\n".into()
+            "revoked\n".into()
         } else {
-            "não encontrado\n".into()
+            "not found\n".into()
         }),
-        _ => Ok("use: pair | devices | revoke <id>\n".into()),
+        _ => Ok("usage: pair | devices | revoke <id>\n".into()),
     }
 }
 
@@ -74,14 +74,14 @@ pub async fn listen(app: Arc<App>, listener: UnixListener) {
                 tokio::spawn(async move {
                     match timeout(CLIENT_TIMEOUT, serve(app, stream)).await {
                         Ok(Ok(())) => {}
-                        Ok(Err(error)) => tracing::warn!(%error, "comando local falhou"),
-                        Err(_) => tracing::warn!("comando local estourou o tempo"),
+                        Ok(Err(error)) => tracing::warn!(%error, "local command failed"),
+                        Err(_) => tracing::warn!("local command timed out"),
                     }
                 });
             }
             // accept fails without a free descriptor: returning would leave the owner without pair and revoke.
             Err(error) => {
-                tracing::error!(%error, "socket local recusou uma conexão");
+                tracing::error!(%error, "local socket rejected a connection");
                 tokio::time::sleep(ACCEPT_RETRY).await;
             }
         }
@@ -89,7 +89,7 @@ pub async fn listen(app: Arc<App>, listener: UnixListener) {
 }
 
 fn request(path: &Path, command: &str) -> Result<String> {
-    let mut stream = BlockingStream::connect(path).context("o daemon não está rodando")?;
+    let mut stream = BlockingStream::connect(path).context("the daemon is not running")?;
     writeln!(stream, "{command}")?;
     let mut answer = String::new();
     stream.read_to_string(&mut answer)?;

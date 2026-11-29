@@ -30,7 +30,9 @@ pub(super) fn ensure_trusted(config: &Config, profile: &Profile, cwd: &Path) -> 
             == Some(true)
     });
     if !is_trusted {
-        bail!("O Claude ainda não confia nesta pasta: abra uma vez no terminal e aceite o aviso");
+        bail!(
+            "Claude does not trust this folder yet: open it once in a terminal and accept the prompt"
+        );
     }
     Ok(())
 }

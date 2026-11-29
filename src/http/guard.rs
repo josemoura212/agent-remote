@@ -35,7 +35,7 @@ pub(super) async fn same_origin(State(app): Shared, request: Request, next: Next
             == Some(&expected)
     });
     if !host_matches || (request.method() != Method::GET && !origin_matches) {
-        return Failure(StatusCode::FORBIDDEN, "Origem recusada".into()).into_response();
+        return Failure(StatusCode::FORBIDDEN, "Origin rejected".into()).into_response();
     }
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
@@ -67,8 +67,13 @@ async fn buffered(request: Request, limit: usize) -> Result<Request, Failure> {
     let (parts, body) = request.into_parts();
     let bytes = tokio::time::timeout(BODY_TIMEOUT, to_bytes(body, limit))
         .await
-        .map_err(|_| Failure(StatusCode::REQUEST_TIMEOUT, "Envio demorou demais".into()))?
-        .map_err(|_| Failure(StatusCode::PAYLOAD_TOO_LARGE, "Envio grande demais".into()))?;
+        .map_err(|_| Failure(StatusCode::REQUEST_TIMEOUT, "Upload took too long".into()))?
+        .map_err(|_| {
+            Failure(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "Request body too large".into(),
+            )
+        })?;
     Ok(Request::from_parts(parts, Body::from(bytes)))
 }
 
@@ -81,8 +86,7 @@ pub(super) async fn timed_body(request: Request, next: Next) -> Response {
 }
 
 pub(super) async fn require_device(State(app): Shared, request: Request, next: Next) -> Response {
-    let refused =
-        || Failure(StatusCode::UNAUTHORIZED, "Aparelho não pareado".into()).into_response();
+    let refused = || Failure(StatusCode::UNAUTHORIZED, "Device not paired".into()).into_response();
     let paired = |request: &Request| {
         token_from(request.headers()).and_then(|token| app.auth.device_for(token))
     };

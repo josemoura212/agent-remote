@@ -105,9 +105,9 @@ impl Session {
 
     fn write(&self, message: Value) -> Result<()> {
         if self.lock().status == "closed" {
-            bail!("Sessão encerrada");
+            bail!("Session ended");
         }
-        self.input.send(message).context("Sessão encerrada")
+        self.input.send(message).context("Session ended")
     }
 
     pub fn send(&self, text: &str, images: &[Image]) -> Result<()> {
@@ -122,7 +122,7 @@ impl Session {
             if !text.is_empty() {
                 blocks.push(json!({ "type": "text", "text": text }));
             }
-            shown = format!("[imagens: {}]\n{text}", images.len());
+            shown = format!("[images: {}]\n{text}", images.len());
             json!(blocks)
         };
         self.write(json!({ "type": "user", "message": { "role": "user", "content": content } }))?;
@@ -136,11 +136,11 @@ impl Session {
             .lock()
             .pending
             .remove(request_id)
-            .context("Pedido já respondido ou inexistente")?;
+            .context("Request already answered or unknown")?;
         let decision = if allow {
             json!({ "behavior": "allow", "updatedInput": input })
         } else {
-            json!({ "behavior": "deny", "message": "Negado pelo celular" })
+            json!({ "behavior": "deny", "message": "Denied from the phone" })
         };
         self.write(json!({
             "type": "control_response",
@@ -174,8 +174,8 @@ impl Session {
         match outcome {
             Ok(Ok(Ok(body))) => Ok(body),
             Ok(Ok(Err(message))) => bail!(message),
-            Ok(Err(_)) => bail!("Sessão encerrada"),
-            Err(_) => bail!("O claude não respondeu a tempo"),
+            Ok(Err(_)) => bail!("Session ended"),
+            Err(_) => bail!("claude did not answer in time"),
         }
     }
 
@@ -196,7 +196,7 @@ impl Session {
             .map(validate_mode)
             .transpose()?;
         if model.is_none() && effort.is_none() && mode.is_none() && settings.ultracode.is_none() {
-            bail!("Nada para alterar");
+            bail!("Nothing to change");
         }
         let mut applied = serde_json::Map::new();
         if let Some(model) = model {
@@ -216,7 +216,7 @@ impl Session {
             // claude reports success even when it ignores the value: only reading it back proves it applied.
             let current = self.control(json!({ "subtype": "get_settings" })).await?;
             if current.pointer("/applied/effort").and_then(Value::as_str) != Some(effort) {
-                bail!("O claude não aplicou o esforço {effort} nesta sessão");
+                bail!("claude did not apply effort {effort} to this session");
             }
             applied.insert("effort".to_owned(), json!(effort));
         }
@@ -232,7 +232,7 @@ impl Session {
                 .and_then(Value::as_bool)
                 != Some(ultracode)
             {
-                bail!("O claude não aplicou o ultracode nesta sessão");
+                bail!("claude did not apply ultracode to this session");
             }
             applied.insert("ultracode".to_owned(), json!(ultracode));
         }
@@ -304,7 +304,7 @@ impl Session {
                     let text = message
                         .get("result")
                         .and_then(Value::as_str)
-                        .unwrap_or("Turno interrompido ou com erro");
+                        .unwrap_or("Turn interrupted or failed");
                     self.log.push(json!({ "type": "error", "text": text }));
                 }
                 self.set_status("idle");
@@ -333,7 +333,7 @@ impl Session {
             Err(response
                 .get("error")
                 .and_then(Value::as_str)
-                .unwrap_or("O claude recusou o pedido")
+                .unwrap_or("claude rejected the request")
                 .to_owned())
         };
         if id == INIT_ID {
@@ -418,7 +418,7 @@ async fn read_loop(session: Arc<Session>, mut child: Child, stdout: ChildStdout)
                 Ok(Some(line)) => session.handle_line(&line),
                 Ok(None) => break,
                 Err(error) => {
-                    tracing::warn!(%error, "falha ao ler a sessão");
+                    tracing::warn!(%error, "failed to read the session");
                     break;
                 }
             },
@@ -426,7 +426,7 @@ async fn read_loop(session: Arc<Session>, mut child: Child, stdout: ChildStdout)
         }
     }
     if let Err(error) = child.kill().await {
-        tracing::warn!(%error, "falha ao encerrar o claude");
+        tracing::warn!(%error, "failed to stop claude");
     }
     {
         let mut state = session.lock();
@@ -476,7 +476,7 @@ impl Sessions {
             .filter(|session| session.lock().status != "closed")
             .count();
         if open >= MAX_SESSIONS {
-            bail!("Limite de {MAX_SESSIONS} sessões abertas pelo app");
+            bail!("Limit of {MAX_SESSIONS} sessions opened by the app");
         }
         let model = clean(request.model.as_deref())
             .map(validate_model)
@@ -488,9 +488,9 @@ impl Sessions {
         ensure_trusted(config, profile, &cwd)?;
         let mut child = command(profile, &cwd, request.plan, model, effort)?
             .spawn()
-            .context("não consegui abrir o claude")?;
-        let stdin = child.stdin.take().context("claude sem stdin")?;
-        let stdout = child.stdout.take().context("claude sem stdout")?;
+            .context("could not start claude")?;
+        let stdin = child.stdin.take().context("claude has no stdin")?;
+        let stdout = child.stdout.take().context("claude has no stdout")?;
         let (input, queue) = mpsc::unbounded_channel();
         let folder = cwd
             .file_name()

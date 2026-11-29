@@ -21,7 +21,7 @@ pub(super) struct Message {
 pub(super) fn images_of(app: &App, message: &Message) -> Result<Vec<Image>, Failure> {
     let refused = |reason: String| Failure(StatusCode::BAD_REQUEST, reason);
     if message.images.len() > uploads::MAX_PER_MESSAGE {
-        return Err(refused("Imagens demais numa mensagem".into()));
+        return Err(refused("Too many images in one message".into()));
     }
     let images: Vec<Image> = message
         .images
@@ -30,7 +30,7 @@ pub(super) fn images_of(app: &App, message: &Message) -> Result<Vec<Image>, Fail
         .collect::<anyhow::Result<_>>()
         .map_err(|error| refused(error.to_string()))?;
     if message.text.trim().is_empty() && images.is_empty() {
-        return Err(refused("Mensagem vazia".into()));
+        return Err(refused("Empty message".into()));
     }
     Ok(images)
 }
@@ -55,7 +55,7 @@ pub(super) async fn message(
         // The bridge delivers text only: Claude opens the image by its path.
         let mut parts: Vec<String> = images
             .iter()
-            .map(|image| format!("[Imagem anexada: {}]", image.path.display()))
+            .map(|image| format!("[Attached image: {}]", image.path.display()))
             .collect();
         parts.push(text.to_owned());
         let text = parts.join("\n").trim().to_owned();
@@ -68,7 +68,7 @@ pub(super) fn refuse_control_characters(text: &str) -> Result<(), Failure> {
     if text.chars().any(|c| c.is_control() && c != '\n') {
         return Err(Failure(
             StatusCode::BAD_REQUEST,
-            "Texto com caractere de controle".into(),
+            "Text contains a control character".into(),
         ));
     }
     Ok(())
@@ -82,13 +82,13 @@ pub(super) async fn send_to_bridge(app: &App, id: &str, command: Value) -> Resul
         .ok_or_else(|| {
             Failure(
                 StatusCode::CONFLICT,
-                "Sessão do terminal ou inexistente: só leitura".into(),
+                "Terminal or unknown session: read-only".into(),
             )
         })?;
     if entry.is_waiting() {
         return Err(Failure(
             StatusCode::CONFLICT,
-            "Há um pedido aberto: responda no computador".into(),
+            "A request is open: answer it on the computer".into(),
         ));
     }
     let home = app.config.home.clone();

@@ -24,7 +24,7 @@ pub(crate) fn truncate(text: &str) -> String {
     if chars.next().is_none() {
         return head;
     }
-    format!("{head}\n… (cortado)")
+    format!("{head}\n… (truncated)")
 }
 
 pub(crate) fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
@@ -130,7 +130,9 @@ pub fn normalize(message: &Value) -> Vec<Value> {
         return Vec::new();
     }
     if flag("isCompactSummary") {
-        return vec![json!({ "type": "note", "text": "Conversa resumida para liberar contexto" })];
+        return vec![
+            json!({ "type": "note", "text": "Conversation summarized to free up context" }),
+        ];
     }
     match message.pointer("/message/content") {
         Some(Value::String(text)) => text_events(role, text),
