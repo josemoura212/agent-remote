@@ -1,0 +1,11 @@
+{
+  "name": "agent-remote",
+  "owner": { "name": "josemoura212" },
+  "plugins": [
+    {
+      "name": "rc-bridge",
+      "source": "./rc-bridge",
+      "description": "Recebe do app mensagens e o pedido de parar numa sessão já aberta"
+    }
+  ]
+}

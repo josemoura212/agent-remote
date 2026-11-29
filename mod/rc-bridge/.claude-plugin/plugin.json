@@ -1,0 +1,5 @@
+{
+  "name": "rc-bridge",
+  "version": "0.1.2",
+  "description": "Recebe do app mensagens e o pedido de parar numa sessão já aberta"
+}
