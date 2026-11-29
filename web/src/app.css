@@ -1,0 +1,259 @@
+@layer theme, base, components, utilities;
+
+/* No theme.css and no preflight: only our tokens, and the browser defaults still apply. */
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+
+@theme static {
+  --*: initial;
+
+  --color-canvas: #16181d;
+  --color-surface: #1e2128;
+  --color-raised: #262a33;
+  --color-line: #262a33;
+  --color-line2: #2e333e;
+  --color-line3: #353b47;
+  --color-fg: #e9ecf2;
+  --color-muted: #9aa1ae;
+  --color-dim: #5c6373;
+  --color-accent: #7fa7ff;
+  --color-warn: #f2b13d;
+  --color-good: #5fd39a;
+  --color-bad: #ff8e86;
+  --color-purple: #b7a6f5;
+  --color-code: #101216;
+  --color-closed: #3b414e;
+  --color-soft: #b9c0cc;
+  --color-screen: #c6ccd6;
+  --color-grab: #4a5060;
+  --color-glass: rgb(38 42 51 / 82%);
+  --color-shade: rgb(0 0 0 / 65%);
+  --color-ask: #262119;
+  --color-ask-line: #4a3b1f;
+  --color-ask-button: #5a4a2c;
+  --color-ask-text: #d9d3c6;
+  --color-ask-code: #14130f;
+  --color-paper: #f4eedf;
+  --color-ink: #231a07;
+  --color-error-line: #5a3a38;
+  --color-focus-line: color-mix(in srgb, var(--color-accent) 50%, var(--color-line2));
+
+  --font-sans: Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-12h: 12.5px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-16: 16px;
+  --text-17: 17px;
+  --text-18: 18px;
+  --text-22: 22px;
+  --text-28: 28px;
+  --text-40: 40px;
+
+  --spacing: 4px;
+  --container-col: 30rem;
+
+  --radius-3: 3px;
+  --radius-5: 5px;
+  --radius-6: 6px;
+  --radius-10: 10px;
+  --radius-11: 11px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-18: 18px;
+  --radius-20: 20px;
+  --radius-22: 22px;
+  --radius-24: 24px;
+  --radius-27: 27px;
+  --radius-30: 30px;
+  --radius-32: 32px;
+
+  --shadow-busy: 0 0 0 4px rgb(127 167 255 / 18%);
+  --shadow-waiting: 0 0 0 4px rgb(242 177 61 / 18%);
+  --shadow-jump: 0 6px 18px rgb(0 0 0 / 35%);
+  --shadow-chosen: inset 0 0 0 0.5px #e9ecf2;
+
+  --blur-tabs: 20px;
+  --ease-out: cubic-bezier(0, 0, 0.58, 1);
+
+  --animate-pulse: pulse 1.2s ease-in-out infinite;
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --footer-h: 0px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-fg);
+    font: 400 16px/1.45 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* #root must not become a box: the sticky header and the layout rely on body as the parent. */
+  #root {
+    display: contents;
+  }
+
+  button {
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  a {
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  input,
+  textarea {
+    color: var(--color-fg);
+    font: inherit;
+  }
+
+  /* Literal value: on older iOS ::backdrop does not inherit the :root variables. */
+  dialog::backdrop {
+    background: rgb(0 0 0 / 55%);
+  }
+}
+
+/* Markdown HTML is born without classes: it can only be styled from here. */
+@layer components {
+  .msg > :first-child {
+    margin-top: 0;
+  }
+
+  .msg > :last-child {
+    margin-bottom: 0;
+  }
+
+  .msg p {
+    margin: 0 0 0.7em;
+    white-space: pre-wrap;
+  }
+
+  .msg :is(h3, h4, h5, h6) {
+    margin: 1em 0 0.4em;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .msg h3 {
+    font-size: 19px;
+  }
+
+  .msg h4 {
+    font-size: 17px;
+  }
+
+  .msg :is(ul, ol) {
+    margin: 0 0 0.7em;
+    padding-left: 1.4em;
+  }
+
+  .msg li.d1 {
+    margin-left: 1em;
+  }
+
+  .msg li.d2 {
+    margin-left: 2em;
+  }
+
+  .msg li.d3 {
+    margin-left: 3em;
+  }
+
+  .msg blockquote {
+    margin: 0 0 0.7em;
+    padding-left: 14px;
+    color: var(--color-muted);
+    border-left: 2px solid var(--color-line3);
+  }
+
+  .msg hr {
+    margin: 1em 0;
+    border: 0;
+    border-top: 1px solid var(--color-line2);
+  }
+
+  .msg code {
+    padding: 1px 6px;
+    font: 500 0.86em var(--font-mono);
+    background: var(--color-code);
+    border-radius: 6px;
+  }
+
+  .msg a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .table-wrap {
+    margin: 0 0 0.7em;
+    overflow-x: auto;
+  }
+
+  .msg table {
+    width: 100%;
+    font-size: 14px;
+    border-collapse: collapse;
+  }
+
+  .msg :is(th, td) {
+    padding: 8px 12px 8px 0;
+    text-align: left;
+    border-bottom: 1px solid var(--color-line);
+    overflow-wrap: normal;
+  }
+
+  .msg th {
+    color: var(--color-muted);
+    font-weight: 500;
+  }
+}
