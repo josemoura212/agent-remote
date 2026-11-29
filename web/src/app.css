@@ -157,6 +157,26 @@
     font: inherit;
   }
 
+  /* Without preflight iOS draws its own box around a select. */
+  select {
+    margin: 0;
+    padding: 0;
+    color: var(--color-fg);
+    font: inherit;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  /* Safari treats a tapped select as focus-visible: the ring drew a second border inside the card. */
+  @media (pointer: coarse) {
+    select:focus-visible {
+      outline: none;
+    }
+  }
+
   /* Literal value: on older iOS ::backdrop does not inherit the :root variables. */
   dialog::backdrop {
     background: rgb(0 0 0 / 55%);
