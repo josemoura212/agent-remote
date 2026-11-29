@@ -164,6 +164,7 @@ pub fn run(arguments: &[&str]) -> Result<()> {
         exe: std::env::current_exe().context("could not find this program's own path")?,
         ip,
         port: explicit_port(),
+        https: None,
     };
     if !ui.interactive {
         say(&format!("Start the daemon with: RC_HOST={ip} agent-remote"))?;

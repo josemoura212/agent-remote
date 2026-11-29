@@ -4,6 +4,7 @@ use std::process::{Command, Stdio};
 
 use super::probe::{Host, Manager, Step, daemon_running, find_executable};
 use super::{Checked, Problem};
+use crate::config::PublicOrigin;
 
 const DEFAULT_PORT: u16 = 3790;
 const TAILSCALE_INSTALL_GUIDE: &str = "https://tailscale.com/kb/1031/install-linux";
@@ -101,6 +102,25 @@ pub(crate) fn tailscale_ip() -> Option<Ipv4Addr> {
         .parse::<Ipv4Addr>()
         .ok()
         .filter(|ip| is_tailscale_ip(*ip))
+}
+
+// `CertDomains` is empty until HTTPS certificates are enabled for the tailnet.
+fn https_origin_in(status: &serde_json::Value) -> Option<String> {
+    let domain = status.get("CertDomains")?.as_array()?.first()?.as_str()?;
+    PublicOrigin::parse(&format!("https://{domain}"))
+        .ok()
+        .map(|public| public.origin)
+}
+
+pub(crate) fn https_origin() -> Option<String> {
+    let binary = find_executable("tailscale", &[])?;
+    let output = Command::new(binary)
+        .args(["status", "--json"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    https_origin_in(&serde_json::from_slice(&output.stdout).ok()?)
 }
 
 fn running() -> Checked {
@@ -258,5 +278,51 @@ impl Checked {
             why: why.to_owned(),
             steps,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use serde_json::json;
+
+    use super::{https_origin_in, is_tailscale_ip};
+
+    #[test]
+    fn takes_the_first_cert_domain_as_an_origin() {
+        let status = json!({ "CertDomains": ["Box.Tail1234.ts.net", "other.ts.net"] });
+        assert_eq!(
+            https_origin_in(&status).as_deref(),
+            Some("https://box.tail1234.ts.net")
+        );
+    }
+
+    #[test]
+    fn no_origin_when_https_is_not_enabled() {
+        assert_eq!(https_origin_in(&json!({ "CertDomains": [] })), None);
+        assert_eq!(https_origin_in(&json!({ "CertDomains": null })), None);
+        assert_eq!(https_origin_in(&json!({})), None);
+    }
+
+    #[test]
+    fn no_origin_for_a_domain_the_daemon_would_refuse() {
+        assert_eq!(
+            https_origin_in(&json!({ "CertDomains": ["localhost"] })),
+            None
+        );
+        assert_eq!(
+            https_origin_in(&json!({ "CertDomains": ["a b.ts.net"] })),
+            None
+        );
+    }
+
+    #[test]
+    fn tailscale_range_is_cgnat_100_64_to_100_127() {
+        assert!(is_tailscale_ip(Ipv4Addr::new(100, 64, 0, 1)));
+        assert!(is_tailscale_ip(Ipv4Addr::new(100, 127, 255, 254)));
+        assert!(!is_tailscale_ip(Ipv4Addr::new(100, 63, 255, 255)));
+        assert!(!is_tailscale_ip(Ipv4Addr::new(100, 128, 0, 1)));
+        assert!(!is_tailscale_ip(Ipv4Addr::new(192, 168, 1, 10)));
     }
 }
