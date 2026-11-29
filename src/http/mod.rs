@@ -21,12 +21,13 @@ use serde_json::json;
 use crate::auth::Auth;
 use crate::config::{self, Config};
 use crate::session::Sessions;
+use crate::terminal::{self, Registry};
 use crate::uploads;
 use crate::usage::Usage;
 
 use assets::{ICON_LARGE, ICON_SMALL, MANIFEST, PAGE, SCRIPT, STYLE, icon};
 use devices::{devices, disconnect, pair, revoke};
-use guard::{MAX_BODY_BYTES, require_device, same_origin, timed_body};
+use guard::{MAX_BODY_BYTES, UPLOAD_PATH, require_device, same_origin, timed_body};
 use messages::{message, upload};
 use panes::{open_pane, pane_close, pane_input, pane_key, pane_screen};
 use sessions::{
@@ -57,6 +58,11 @@ impl App {
             takeovers: Mutex::default(),
         })
     }
+
+    // The app's own claude sessions are excluded: they are not terminal sessions.
+    fn terminals(&self) -> Vec<Registry> {
+        terminal::list(&self.config.home, &self.sessions.pids())
+    }
 }
 
 type Shared = State<Arc<App>>;
@@ -74,6 +80,14 @@ impl From<anyhow::Error> for Failure {
     fn from(error: anyhow::Error) -> Self {
         Self(StatusCode::BAD_REQUEST, format!("{error:#}"))
     }
+}
+
+// The app translates this text: every route that refuses a read-only session must send exactly it.
+fn read_only() -> Failure {
+    Failure(
+        StatusCode::CONFLICT,
+        "Terminal or unknown session: read-only".into(),
+    )
 }
 
 // Another session may rewrite the statusline without limits at any time: sample constantly to catch good values.
@@ -104,7 +118,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/sessions/{id}/takeover", post(take_over))
         .route("/api/usage", get(usage))
         .route(
-            "/api/uploads",
+            UPLOAD_PATH,
             post(upload).layer(DefaultBodyLimit::max(uploads::MAX_BYTES)),
         )
         .route("/api/panes", post(open_pane))

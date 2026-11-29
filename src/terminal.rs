@@ -10,8 +10,10 @@ use tokio::sync::mpsc;
 
 use crate::bridge;
 use crate::events::normalize;
+use crate::names::is_plain_name;
 use crate::profile::{self, DEFAULT_ID, Profile};
 use crate::queue::{self, Queue};
+use crate::status;
 use crate::tmux;
 
 const TAIL_BYTES: u64 = 4 * 1024 * 1024;
@@ -58,28 +60,33 @@ fn is_alive(entry: &Registry) -> bool {
         .is_some_and(|registered| process_start == Some(registered))
 }
 
+fn read_environ(pid: u32) -> std::io::Result<Vec<u8>> {
+    std::fs::read(format!("/proc/{pid}/environ"))
+}
+
+fn env_value<'a>(environ: &'a [u8], name: &str) -> Option<&'a [u8]> {
+    environ
+        .split(|byte| *byte == 0)
+        .find_map(|var| var.strip_prefix(name.as_bytes())?.strip_prefix(b"="))
+}
+
+fn env_text<'a>(environ: &'a [u8], name: &str) -> Option<&'a str> {
+    std::str::from_utf8(env_value(environ, name)?).ok()
+}
+
 // Only the ANTHROPIC_BASE_URL host leaves the process environment; no other value is kept.
 pub fn base_host_of(pid: u32) -> Option<String> {
-    let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
-    environ.split(|byte| *byte == 0).find_map(|var| {
-        let url = std::str::from_utf8(var)
-            .ok()?
-            .strip_prefix("ANTHROPIC_BASE_URL=")?;
-        profile::host_of(url)
-    })
+    let environ = read_environ(pid).ok()?;
+    profile::host_of(env_text(&environ, "ANTHROPIC_BASE_URL")?)
 }
 
 // Only presence leaves this function: the value is never kept or returned.
 pub fn first_set_of<'a>(pid: u32, names: &[&'a str]) -> Result<Option<&'a str>> {
-    let environ = std::fs::read(format!("/proc/{pid}/environ"))
-        .context("could not read the session environment")?;
-    Ok(names.iter().copied().find(|name| {
-        environ.split(|byte| *byte == 0).any(|var| {
-            var.strip_prefix(name.as_bytes())
-                .and_then(|rest| rest.strip_prefix(b"="))
-                .is_some_and(|value| !value.is_empty())
-        })
-    }))
+    let environ = read_environ(pid).context("could not read the session environment")?;
+    Ok(names
+        .iter()
+        .copied()
+        .find(|name| env_value(&environ, name).is_some_and(|value| !value.is_empty())))
 }
 
 pub fn list(home: &Path, own_pids: &[u32]) -> Vec<Registry> {
@@ -91,11 +98,8 @@ pub fn list(home: &Path, own_pids: &[u32]) -> Vec<Registry> {
         .filter_map(|file| std::fs::read(file.path()).ok())
         .filter_map(|bytes| serde_json::from_slice::<Registry>(&bytes).ok())
         .filter(|entry| {
-            // The id becomes a transcript file name: no separators and no "..".
-            entry
-                .session_id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+            // The id becomes a transcript file name.
+            is_plain_name(&entry.session_id)
                 && entry.kind.as_deref() == Some("interactive")
                 && entry.entrypoint.as_deref() != Some("sdk-cli")
                 && !own_pids.contains(&entry.pid)
@@ -105,22 +109,14 @@ pub fn list(home: &Path, own_pids: &[u32]) -> Vec<Registry> {
 }
 
 fn pane_of(pid: u32) -> Option<u32> {
-    let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
-    let value = |name: &str| {
-        environ.split(|byte| *byte == 0).find_map(|var| {
-            std::str::from_utf8(var)
-                .ok()?
-                .strip_prefix(name)?
-                .strip_prefix('=')
-        })
-    };
-    let path = value("TMUX")?.split(',').next()?;
+    let environ = read_environ(pid).ok()?;
+    let path = env_text(&environ, "TMUX")?.split(',').next()?;
     // Only our socket: the daemon never types into a tmux the user opened for something else.
     let is_ours = Path::new(path)
         .file_name()
         .is_some_and(|name| name == tmux::socket());
     is_ours
-        .then(|| value("TMUX_PANE").and_then(tmux::pane_number))
+        .then(|| env_text(&environ, "TMUX_PANE").and_then(tmux::pane_number))
         .flatten()
 }
 
@@ -138,7 +134,7 @@ impl Registry {
     }
 
     pub fn status(&self) -> &str {
-        self.status.as_deref().unwrap_or("idle")
+        self.status.as_deref().unwrap_or(status::IDLE)
     }
 
     pub fn is_running(&self) -> bool {
@@ -146,7 +142,7 @@ impl Registry {
     }
 
     pub fn is_waiting(&self) -> bool {
-        self.status.as_deref() == Some("waiting")
+        self.status.as_deref() == Some(status::WAITING)
     }
 
     pub fn summary(&self, profiles: &[Profile], home: &Path) -> Value {

@@ -1,11 +1,12 @@
 mod command;
+mod meta;
+mod settings;
 mod trust;
 mod validate;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -13,22 +14,25 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::sync::{Notify, mpsc, oneshot};
-use tokio::time::timeout;
 
 use crate::auth::random_token;
+use crate::clock::now_ms;
 use crate::config::Config;
-use crate::events::{EventLog, normalize, now_ms};
+use crate::events::{EventLog, normalize};
 use crate::profile::{DEFAULT_ID, Profile};
+use crate::status;
 use crate::uploads::Image;
 
 use command::command;
+pub use meta::empty_meta;
+use meta::meta_from;
+pub use settings::Settings;
 use trust::ensure_trusted;
-use validate::{clean, validate_effort, validate_mode, validate_model};
+use validate::{clean, validate_effort, validate_model};
 pub use validate::{validate_cwd, validate_home};
 
 const MAX_SESSIONS: usize = 8;
 const INIT_ID: &str = "init";
-const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,18 +56,6 @@ fn default_profile() -> String {
     DEFAULT_ID.to_owned()
 }
 
-#[derive(Debug, Deserialize)]
-pub struct Settings {
-    #[serde(default)]
-    model: Option<String>,
-    #[serde(default)]
-    effort: Option<String>,
-    #[serde(default)]
-    mode: Option<String>,
-    #[serde(default)]
-    ultracode: Option<bool>,
-}
-
 type Reply = oneshot::Sender<Result<Value, String>>;
 
 #[derive(Debug)]
@@ -71,7 +63,6 @@ struct State {
     status: &'static str,
     updated_at: u64,
     pending: HashMap<String, Value>,
-    claude_id: String,
     meta: Value,
     waiters: HashMap<String, Reply>,
 }
@@ -104,7 +95,7 @@ impl Session {
     }
 
     fn write(&self, message: Value) -> Result<()> {
-        if self.lock().status == "closed" {
+        if self.lock().status == status::CLOSED {
             bail!("Session ended");
         }
         self.input.send(message).context("Session ended")
@@ -127,7 +118,7 @@ impl Session {
         };
         self.write(json!({ "type": "user", "message": { "role": "user", "content": content } }))?;
         self.log.push(json!({ "type": "user", "text": shown }));
-        self.set_status("busy");
+        self.set_status(status::BUSY);
         Ok(())
     }
 
@@ -150,102 +141,13 @@ impl Session {
             json!({ "type": "permission_resolved", "requestId": request_id, "allow": allow }),
         );
         if self.lock().pending.is_empty() {
-            self.set_status("busy");
+            self.set_status(status::BUSY);
         }
         Ok(())
     }
 
     pub fn meta(&self) -> Value {
         self.lock().meta.clone()
-    }
-
-    async fn control(&self, request: Value) -> Result<Value> {
-        let id = random_token()?;
-        let (reply, answer) = oneshot::channel();
-        self.lock().waiters.insert(id.clone(), reply);
-        let sent =
-            self.write(json!({ "type": "control_request", "request_id": id, "request": request }));
-        if let Err(error) = sent {
-            self.lock().waiters.remove(&id);
-            return Err(error);
-        }
-        let outcome = timeout(CONTROL_TIMEOUT, answer).await;
-        self.lock().waiters.remove(&id);
-        match outcome {
-            Ok(Ok(Ok(body))) => Ok(body),
-            Ok(Ok(Err(message))) => bail!(message),
-            Ok(Err(_)) => bail!("Session ended"),
-            Err(_) => bail!("claude did not answer in time"),
-        }
-    }
-
-    // Only this field leaves: the rest of get_settings carries the user's environment, with secrets.
-    pub async fn current_settings(&self) -> Result<Value> {
-        let current = self.control(json!({ "subtype": "get_settings" })).await?;
-        Ok(json!({ "ultracode": current.pointer("/applied/ultracode").and_then(Value::as_bool) }))
-    }
-
-    pub async fn apply_settings(&self, settings: &Settings) -> Result<Value> {
-        let model = clean(settings.model.as_deref())
-            .map(validate_model)
-            .transpose()?;
-        let effort = clean(settings.effort.as_deref())
-            .map(validate_effort)
-            .transpose()?;
-        let mode = clean(settings.mode.as_deref())
-            .map(validate_mode)
-            .transpose()?;
-        if model.is_none() && effort.is_none() && mode.is_none() && settings.ultracode.is_none() {
-            bail!("Nothing to change");
-        }
-        let mut applied = serde_json::Map::new();
-        if let Some(model) = model {
-            let body = self
-                .control(json!({ "subtype": "set_model", "model": model }))
-                .await?;
-            applied.insert(
-                "model".to_owned(),
-                body.get("model").cloned().unwrap_or_else(|| json!(model)),
-            );
-        }
-        if let Some(effort) = effort {
-            self.control(
-                json!({ "subtype": "apply_flag_settings", "settings": { "effortLevel": effort } }),
-            )
-            .await?;
-            // claude reports success even when it ignores the value: only reading it back proves it applied.
-            let current = self.control(json!({ "subtype": "get_settings" })).await?;
-            if current.pointer("/applied/effort").and_then(Value::as_str) != Some(effort) {
-                bail!("claude did not apply effort {effort} to this session");
-            }
-            applied.insert("effort".to_owned(), json!(effort));
-        }
-        // After effort, which is the order claude itself uses.
-        if let Some(ultracode) = settings.ultracode {
-            self.control(
-                json!({ "subtype": "apply_flag_settings", "settings": { "ultracode": ultracode } }),
-            )
-            .await?;
-            let current = self.control(json!({ "subtype": "get_settings" })).await?;
-            if current
-                .pointer("/applied/ultracode")
-                .and_then(Value::as_bool)
-                != Some(ultracode)
-            {
-                bail!("claude did not apply ultracode to this session");
-            }
-            applied.insert("ultracode".to_owned(), json!(ultracode));
-        }
-        if let Some(mode) = mode {
-            let body = self
-                .control(json!({ "subtype": "set_permission_mode", "mode": mode }))
-                .await?;
-            applied.insert(
-                "mode".to_owned(),
-                body.get("mode").cloned().unwrap_or_else(|| json!(mode)),
-            );
-        }
-        Ok(Value::Object(applied))
     }
 
     pub fn interrupt(&self) -> Result<()> {
@@ -293,11 +195,6 @@ impl Session {
                     );
                 }
             }
-            "system" => {
-                if let Some(id) = message.get("session_id").and_then(Value::as_str) {
-                    id.clone_into(&mut self.lock().claude_id);
-                }
-            }
             "result" => {
                 self.lock().pending.clear();
                 if message.get("is_error").and_then(Value::as_bool) == Some(true) {
@@ -307,7 +204,7 @@ impl Session {
                         .unwrap_or("Turn interrupted or failed");
                     self.log.push(json!({ "type": "error", "text": text }));
                 }
-                self.set_status("idle");
+                self.set_status(status::IDLE);
             }
             // The user's text already entered the history in send.
             _ => {
@@ -369,36 +266,8 @@ impl Session {
         let event = json!({ "type": "permission_request", "requestId": request_id, "name": tool, "args": input, "input": shown });
         self.lock().pending.insert(request_id.to_owned(), input);
         self.log.push(event);
-        self.set_status("waiting");
+        self.set_status(status::WAITING);
     }
-}
-
-pub fn empty_meta() -> Value {
-    json!({ "models": [], "commands": [], "agents": [] })
-}
-
-fn pick(list: Option<&Value>, fields: &[&str]) -> Vec<Value> {
-    let Some(items) = list.and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    items
-        .iter()
-        .map(|item| {
-            let picked: serde_json::Map<String, Value> = fields
-                .iter()
-                .filter_map(|field| Some(((*field).to_owned(), item.get(*field)?.clone())))
-                .collect();
-            Value::Object(picked)
-        })
-        .collect()
-}
-
-fn meta_from(initialize: &Value) -> Value {
-    json!({
-        "models": pick(initialize.get("models"), &["value", "displayName", "description"]),
-        "commands": pick(initialize.get("commands"), &["name", "description"]),
-        "agents": pick(initialize.get("agents"), &["name", "description"]),
-    })
 }
 
 async fn write_loop(mut stdin: ChildStdin, mut queue: mpsc::UnboundedReceiver<Value>) {
@@ -433,7 +302,7 @@ async fn read_loop(session: Arc<Session>, mut child: Child, stdout: ChildStdout)
         state.pending.clear();
         state.waiters.clear();
     }
-    session.set_status("closed");
+    session.set_status(status::CLOSED);
 }
 
 #[derive(Debug, Default)]
@@ -473,7 +342,7 @@ impl Sessions {
         let open = self
             .lock()
             .values()
-            .filter(|session| session.lock().status != "closed")
+            .filter(|session| session.lock().status != status::CLOSED)
             .count();
         if open >= MAX_SESSIONS {
             bail!("Limit of {MAX_SESSIONS} sessions opened by the app");
@@ -509,10 +378,9 @@ impl Sessions {
             pid: child.id(),
             log: EventLog::default(),
             state: Mutex::new(State {
-                status: "idle",
+                status: status::IDLE,
                 updated_at: now_ms(),
                 pending: HashMap::new(),
-                claude_id: String::new(),
                 meta: empty_meta(),
                 waiters: HashMap::new(),
             }),

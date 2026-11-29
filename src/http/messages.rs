@@ -9,7 +9,7 @@ use crate::bridge;
 use crate::uploads::{self, Image};
 
 use super::sessions::terminal_entry;
-use super::{App, Failure, Shared};
+use super::{App, Failure, Shared, read_only};
 
 #[derive(Debug, Deserialize)]
 pub(super) struct Message {
@@ -79,12 +79,7 @@ pub(super) async fn send_to_bridge(app: &App, id: &str, command: Value) -> Resul
     let entry = terminal_entry(app, id)
         .filter(|entry| entry.pane().is_none())
         .filter(|entry| bridge::is_live(&app.config.home, entry.session_id()))
-        .ok_or_else(|| {
-            Failure(
-                StatusCode::CONFLICT,
-                "Terminal or unknown session: read-only".into(),
-            )
-        })?;
+        .ok_or_else(read_only)?;
     if entry.is_waiting() {
         return Err(Failure(
             StatusCode::CONFLICT,

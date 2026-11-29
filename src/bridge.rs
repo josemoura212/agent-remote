@@ -8,20 +8,16 @@ use serde_json::Value;
 use tokio::time::{Instant, sleep};
 
 use crate::auth::random_token;
+use crate::clock::now_ms;
 use crate::config::config_dir;
-use crate::events::now_ms;
+use crate::names::is_plain_name;
 
 const ALIVE_FOR: Duration = Duration::from_secs(5);
 const CONSUME_TIMEOUT: Duration = Duration::from_secs(5);
 const CONSUME_POLL: Duration = Duration::from_millis(100);
 
-// The id becomes a folder name: no separators and no "..".
 fn inbox(home: &Path, session_id: &str) -> Option<PathBuf> {
-    let is_safe = !session_id.is_empty()
-        && session_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
-    is_safe.then(|| config_dir(home).join("inbox").join(session_id))
+    is_plain_name(session_id).then(|| config_dir(home).join("inbox").join(session_id))
 }
 
 pub fn is_live(home: &Path, session_id: &str) -> bool {

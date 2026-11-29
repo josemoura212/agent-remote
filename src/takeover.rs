@@ -6,9 +6,10 @@ use tokio::process::Command;
 use tokio::time::{Instant, sleep};
 
 use crate::config::Config;
+use crate::launcher::Launch;
 use crate::profile::{DEFAULT_ID, Kind, Profile};
+use crate::status;
 use crate::terminal::{self, Registry};
-use crate::tmux::Launch;
 
 const EXIT_TIMEOUT: Duration = Duration::from_secs(15);
 const EXIT_POLL: Duration = Duration::from_millis(200);
@@ -22,7 +23,6 @@ const PROVIDER_VARS: [&str; 6] = [
     "ANTHROPIC_AUTH_TOKEN",
 ];
 
-// Options carried over on resume, grouped by how many values they take.
 const SWITCHES: [&str; 8] = [
     "--allow-dangerously-skip-permissions",
     "--chrome",
@@ -191,8 +191,8 @@ fn ensure_movable(entry: &Registry) -> Result<()> {
     }
     // "shell" means a background command: ending claude would kill it too.
     match entry.status() {
-        "idle" => Ok(()),
-        "waiting" => bail!("The session is waiting for an answer on the computer"),
+        status::IDLE => Ok(()),
+        status::WAITING => bail!("The session is waiting for an answer on the computer"),
         _ => bail!("The session is working: wait for it to stop"),
     }
 }

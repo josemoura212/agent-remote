@@ -59,6 +59,7 @@ pub(super) async fn same_origin(State(app): Shared, request: Request, next: Next
 const BODY_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_PAIR_BYTES: usize = 4 * 1024;
 pub(super) const MAX_BODY_BYTES: usize = 256 * 1024;
+pub(super) const UPLOAD_PATH: &str = "/api/uploads";
 
 #[derive(Debug, Clone)]
 pub(super) struct DeviceId(pub(super) String);
@@ -93,7 +94,7 @@ pub(super) async fn require_device(State(app): Shared, request: Request, next: N
     if paired(&request).is_none() {
         return refused();
     }
-    let limit = if request.uri().path() == "/api/uploads" {
+    let limit = if request.uri().path() == UPLOAD_PATH {
         uploads::MAX_BYTES
     } else {
         MAX_BODY_BYTES

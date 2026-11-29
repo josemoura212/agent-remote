@@ -1,6 +1,5 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -9,14 +8,6 @@ use crate::blocks;
 
 const MAX_TEXT: usize = 4000;
 const MAX_EVENTS: usize = 1500;
-
-pub fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
-        .unwrap_or_default()
-}
 
 pub(crate) fn truncate(text: &str) -> String {
     let mut chars = text.chars();

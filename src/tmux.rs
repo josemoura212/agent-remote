@@ -1,8 +1,6 @@
-use std::fmt::Write as _;
 use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::os::unix::process::CommandExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -13,7 +11,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 use crate::auth::random_token;
-use crate::profile::Profile;
+use crate::names::{is_plain_char, is_plain_name};
 
 // Does not follow the product name: sessions on another socket become read-only.
 const DEFAULT_SOCKET: &str = "rc";
@@ -22,10 +20,6 @@ const SHELLS: [&str; 7] = ["bash", "zsh", "sh", "fish", "dash", "ksh", "nu"];
 const SUBMIT_SETTLE: Duration = Duration::from_secs(1);
 const SCROLLBACK: &str = "-300";
 const DIALOG_LINES: usize = 15;
-// The env file is removed as soon as it is read; the rest of the timeout covers a `sh` that never ran.
-const LAUNCHER_GRACE: Duration = Duration::from_secs(30);
-const LAUNCH: &str =
-    r#". "$1"; rm -f -- "$1"; shift; if [ "$#" -eq 0 ]; then exec "${SHELL:-sh}"; fi; exec "$@""#;
 const KEYS: [&str; 25] = [
     "Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "BSpace", "C-c", "C-d", "C-j",
     "1", "2", "3", "Space", "C-r", "C-l", "C-u", "PPage", "NPage", "Home", "End", "y", "n",
@@ -37,12 +31,7 @@ pub fn socket() -> &'static str {
     SOCKET.get_or_init(|| {
         std::env::var("RC_TMUX_SOCKET")
             .ok()
-            .filter(|name| {
-                !name.is_empty()
-                    && name
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
-            })
+            .filter(|name| is_plain_name(name))
             .unwrap_or_else(|| DEFAULT_SOCKET.to_owned())
     })
 }
@@ -219,7 +208,7 @@ async fn paste(number: u32, text: &str) -> Result<()> {
         .stdin(Stdio::piped())
         .spawn()
         .context("could not run tmux")?;
-    let mut stdin = child.stdin.take().context("tmux sem stdin")?;
+    let mut stdin = child.stdin.take().context("tmux has no stdin")?;
     stdin.write_all(text.as_bytes()).await?;
     drop(stdin);
     if !child.wait().await?.success() {
@@ -250,10 +239,10 @@ pub async fn open(cwd: &Path, name: &str) -> Result<u32> {
     spawn_pane(cwd, name, &[]).await
 }
 
-async fn spawn_pane(cwd: &Path, name: &str, command: &[String]) -> Result<u32> {
+pub(crate) async fn spawn_pane(cwd: &Path, name: &str, command: &[String]) -> Result<u32> {
     let name: String = name
         .chars()
-        .filter(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_'))
+        .filter(|letter| is_plain_char(*letter))
         .take(40)
         .collect();
     // tmux rejects duplicate names: a second session in the same folder gets a suffix.
@@ -292,95 +281,6 @@ async fn spawn_pane(cwd: &Path, name: &str, command: &[String]) -> Result<u32> {
     }
     let created = run(&arguments).await?;
     pane_number(created.trim()).context("tmux returned no pane")
-}
-
-fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', r"'\''"))
-}
-
-// The profile environment goes through a 0600 file in the runtime dir, read and deleted by the pane itself:
-// on the tmux command line (visible in /proc) or in the tmux server environment any process could see it.
-fn write_launcher(profile: &Profile) -> Result<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
-    let dir = Path::new(&runtime).join("agent-remote-launch");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)?;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-    let mut text = String::new();
-    if !profile.unset_patterns().is_empty() {
-        let patterns = profile.unset_patterns().join("|");
-        writeln!(
-            text,
-            r#"for v in $(env | cut -d= -f1); do case "$v" in {patterns}) unset "$v";; esac; done"#
-        )?;
-    }
-    for (name, value) in profile.resolved_env()? {
-        writeln!(text, "export {name}={}", shell_quote(&value))?;
-    }
-    let path = dir.join(random_token()?);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)?;
-    file.write_all(text.as_bytes())?;
-    Ok(path)
-}
-
-// Separate from opening: a caller that must end another process first learns of profile errors in time.
-#[derive(Debug)]
-pub struct Launch {
-    file: PathBuf,
-    command: Vec<String>,
-}
-
-impl Launch {
-    pub fn prepare(profile: &Profile, command: &[String]) -> Result<Self> {
-        let file = write_launcher(profile)?;
-        let mut full: Vec<String> = ["sh", "-c", LAUNCH, "sh"]
-            .iter()
-            .map(|part| (*part).to_owned())
-            .collect();
-        full.push(file.to_string_lossy().into_owned());
-        full.extend(command.iter().cloned());
-        Ok(Self {
-            file,
-            command: full,
-        })
-    }
-
-    pub fn discard(self) {
-        // Best effort: the runtime dir is 0700 and disappears on logout.
-        std::fs::remove_file(&self.file).ok();
-    }
-
-    pub async fn open(self, cwd: &Path, name: &str) -> Result<u32> {
-        let opened = spawn_pane(cwd, name, &self.command).await;
-        if opened.is_err() {
-            // The pane never started: nobody will read the file, and it holds the profile environment.
-            self.discard();
-        } else {
-            tokio::spawn(async move {
-                tokio::time::sleep(LAUNCHER_GRACE).await;
-                // The pane normally deleted the file already; only the case where it never ran is left.
-                tokio::fs::remove_file(self.file).await.ok();
-            });
-        }
-        opened
-    }
-}
-
-pub async fn open_profile(cwd: &Path, name: &str, profile: &Profile) -> Result<u32> {
-    let name = if name.trim().is_empty() {
-        profile.id.as_str()
-    } else {
-        name
-    };
-    Launch::prepare(profile, profile.command())?
-        .open(cwd, name)
-        .await
 }
 
 // Replaces this process with tmux: the current terminal shows the same session as the app.

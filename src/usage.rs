@@ -9,7 +9,7 @@ use tokio::process::Command;
 use tokio::sync::Mutex;
 use tokio::time::{Instant, timeout};
 
-use crate::events::now_ms;
+use crate::clock::now_ms;
 use crate::profile::Profile;
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);

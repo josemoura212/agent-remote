@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::broadcast;
 
-use crate::events::now_ms;
+use crate::clock::now_ms;
 
 const PAIRING_TTL: Duration = Duration::from_mins(5);
 const MAX_DEVICE_NAME: usize = 60;

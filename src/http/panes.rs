@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::session::validate_home;
-use crate::terminal::{self, Registry};
+use crate::terminal::Registry;
 use crate::tmux;
 
 use super::messages::{Message, images_of, refuse_control_characters};
@@ -59,7 +59,8 @@ async fn writable_target(app: &App, number: u32) -> Result<Target, Failure> {
         .into_iter()
         .find(|pane| pane.number == number)
         .ok_or_else(|| Failure(StatusCode::NOT_FOUND, "Pane not found".into()))?;
-    let registered: Vec<Registry> = terminal::list(&app.config.home, &app.sessions.pids())
+    let registered: Vec<Registry> = app
+        .terminals()
         .into_iter()
         .filter(|entry| entry.pane() == Some(number))
         .collect();

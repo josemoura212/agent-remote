@@ -6,17 +6,19 @@ use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::launcher;
 use crate::profile::{Kind, Profile};
 use crate::session::{NewSession, Session, Settings, empty_meta, validate_cwd};
+use crate::status;
 use crate::takeover;
-use crate::terminal::{self, Registry};
+use crate::terminal::Registry;
 use crate::tmux;
 
 use super::messages::send_to_bridge;
-use super::{App, Failure, Shared};
+use super::{App, Failure, Shared, read_only};
 
 pub(super) async fn list(State(app): Shared) -> Json<Value> {
-    let terminal = terminal::list(&app.config.home, &app.sessions.pids());
+    let terminal = app.terminals();
     let mut folders: Vec<String> = app
         .config
         .profiles
@@ -44,8 +46,8 @@ pub(super) async fn list(State(app): Shared) -> Json<Value> {
     );
     let updated = |session: &Value| session.get("updatedAt").and_then(Value::as_u64);
     let rank = |session: &Value| match session.get("status").and_then(Value::as_str) {
-        Some("waiting") => 0,
-        Some("closed") => 2,
+        Some(status::WAITING) => 0,
+        Some(status::CLOSED) => 2,
         _ => 1,
     };
     sessions.sort_by_key(|session| (rank(session), std::cmp::Reverse(updated(session))));
@@ -76,7 +78,7 @@ pub(super) async fn create(
             ));
         }
         let cwd = validate_cwd(&app.config, &body.cwd, profile)?;
-        let number = tmux::open_profile(&cwd, &body.name, profile).await?;
+        let number = launcher::open_profile(&cwd, &body.name, profile).await?;
         return Ok(Json(json!({ "pane": number })));
     }
     Ok(Json(
@@ -85,16 +87,11 @@ pub(super) async fn create(
 }
 
 fn owned(app: &App, id: &str) -> Result<Arc<Session>, Failure> {
-    app.sessions.get(id).ok_or_else(|| {
-        Failure(
-            StatusCode::CONFLICT,
-            "Terminal or unknown session: read-only".into(),
-        )
-    })
+    app.sessions.get(id).ok_or_else(read_only)
 }
 
 pub(super) fn terminal_entry(app: &App, id: &str) -> Option<Registry> {
-    terminal::list(&app.config.home, &app.sessions.pids())
+    app.terminals()
         .into_iter()
         .find(|entry| entry.session_id() == id)
 }

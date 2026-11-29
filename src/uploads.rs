@@ -8,6 +8,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 
 use crate::config::config_dir;
+use crate::names::is_plain_name;
 
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_PER_MESSAGE: usize = 4;
@@ -97,8 +98,7 @@ pub fn find(home: &Path, name: &str) -> Result<Image> {
         "webp" => "image/webp",
         _ => bail!("Invalid image"),
     };
-    let is_plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-    if stem.is_empty() || !stem.chars().all(is_plain) {
+    if !is_plain_name(stem) {
         bail!("Invalid image");
     }
     prune(&dir(home));
