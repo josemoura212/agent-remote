@@ -57,6 +57,7 @@ jobs:
       - run: rustup toolchain install --profile minimal
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
 
   deny:
     runs-on: ubuntu-latest
