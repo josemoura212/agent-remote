@@ -1,0 +1,46 @@
+[
+	{
+		"id": "router",
+		"label": "Claude through a router",
+		"type": "claude",
+		"command": ["claude"],
+		"env": {
+			"ANTHROPIC_BASE_URL": "https://router.example.com",
+			"ANTHROPIC_MODEL": "provider/main-model",
+			"ANTHROPIC_DEFAULT_OPUS_MODEL": "provider/large-model",
+			"ANTHROPIC_DEFAULT_SONNET_MODEL": "provider/main-model",
+			"ANTHROPIC_DEFAULT_HAIKU_MODEL": "provider/small-model"
+		},
+		"envFiles": {
+			"ANTHROPIC_AUTH_TOKEN": "~/.config/router/key"
+		},
+		"args": ["--setting-sources", "project,local"],
+		"folders": ["~/dev/project-a", "~/dev/project-b"],
+		"unset": ["CLAUDE*", "ANTHROPIC*"],
+		"usage": ["~/.config/router/usage"]
+	},
+	{
+		"id": "codex",
+		"label": "Codex (untested)",
+		"type": "terminal",
+		"command": ["codex"]
+	},
+	{
+		"id": "agy",
+		"label": "agy (untested)",
+		"type": "terminal",
+		"command": ["agy"]
+	},
+	{
+		"id": "opencode",
+		"label": "opencode (untested)",
+		"type": "terminal",
+		"command": ["opencode"]
+	},
+	{
+		"id": "hermes",
+		"label": "Hermes (untested)",
+		"type": "terminal",
+		"command": ["hermes"]
+	}
+]
