@@ -1,0 +1,303 @@
+# AgentRemote
+
+**English** · [Português](README.pt-BR.md)
+
+Control the coding agent sessions running on your computer from your phone, over [Tailscale](https://tailscale.com).
+Self-hosted: a single Rust daemon and a small web app, no third-party server. Linux only for now.
+
+Independent project, not affiliated with Anthropic or with the makers of the other CLIs.
+
+> **Read before installing:** a paired device can run any command on your computer. See [Security](#security) and
+> [SECURITY.md](SECURITY.md).
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Bridge for sessions that are already open](#bridge-for-sessions-that-are-already-open)
+- [Profiles](#profiles)
+- [Images](#images)
+- [Security](#security)
+- [Architecture](#architecture)
+- [Environment variables](#environment-variables)
+- [Troubleshooting](#troubleshooting)
+
+## What it does
+
+- Lists open sessions, shows the conversation live, and sends messages and images
+- Approves or denies the permission requests of sessions opened by the app
+- Opens a new session, switches model and reasoning effort, and resumes a terminal session inside the app
+- Opens a `tmux` terminal to run commands without an agent
+- Shows usage limits
+
+## Requirements
+
+- Linux with `tmux`
+- Tailscale installed and connected on the computer and on the phone
+- [Claude Code](https://claude.com/claude-code) already installed and signed in
+- To build: Rust 1.95 (`rust-toolchain.toml` makes `rustup` install the right version) and Node.js `^20.19` or
+  `>=22.12` with `npm`
+- `XDG_RUNTIME_DIR` set (any `systemd` user session already sets it)
+
+## Installation
+
+1. Clone the repository and enter it.
+
+2. Build the front end. The binary embeds the contents of `web/dist/`, so this step comes before Rust:
+
+   ```bash
+   npm --prefix web ci
+   ```
+
+   ```bash
+   npm --prefix web run build
+   ```
+
+3. Build the daemon:
+
+   ```bash
+   cargo build --release --locked
+   ```
+
+4. Put the binary on your `PATH`. The app suggests `agent-remote init`, and the commands below assume it:
+
+   ```bash
+   install -Dm755 target/release/agent-remote ~/.local/bin/agent-remote
+   ```
+
+5. Start the daemon with this computer's Tailscale IP:
+
+   ```bash
+   RC_HOST=$(tailscale ip -4) agent-remote
+   ```
+
+   The daemon only accepts a Tailscale IP (`100.64.0.0/10`) or loopback. The default port is `3790` (`RC_PORT`).
+
+   To survive closing the terminal (it does not survive a reboot):
+
+   ```bash
+   tmux -L rc new-session -d -s agent-remote-daemon "env RC_HOST=$(tailscale ip -4) agent-remote"
+   ```
+
+6. In another terminal, generate the pairing link:
+
+   ```bash
+   agent-remote pair
+   ```
+
+   The link is valid for 5 minutes and one use. In a terminal the command also prints its QR code. Open the link in
+   your phone's browser; the phone must be on the same Tailscale network.
+
+7. Optional: install the [bridge](#bridge-for-sessions-that-are-already-open) to control sessions that are already
+   open in a terminal.
+
+## Usage
+
+### Commands
+
+| Command | Short | What it does |
+|---|---|---|
+| `agent-remote` | | starts the daemon (requires `RC_HOST`) |
+| `agent-remote init [name]` | `i` | opens a `tmux` session in this terminal that is visible in the app |
+| `agent-remote pair` | `p` | generates the pairing link (5 minutes, one use) and, in a terminal, its QR code |
+| `agent-remote devices` | `d` | lists the devices |
+| `agent-remote revoke <id>` | `r` | revokes a device and drops its open streams |
+| `agent-remote help` | | help |
+
+`pair`, `devices` and `revoke` talk to the daemon through a local socket (`$XDG_RUNTIME_DIR/agent-remote.sock`,
+mode `0600`): the daemon must be running.
+
+### On iPhone
+
+The QR code opens the link in Safari. An app added to the Home Screen keeps its data separate from Safari: to use it
+there, copy the link and paste it into the app's own pairing screen.
+
+In Settings, disconnecting this device revokes its token on the server. Without a connection to the server, nothing
+is erased.
+
+### Session types
+
+| Origin | What the app does |
+|---|---|
+| Opened by the app | live conversation, messages, model, reasoning effort, ultracode, plan mode, and approval of `Write`, `Edit`, `NotebookEdit` and `Bash` |
+| In the app's `tmux` | messages and keys, under the session's own permission rules |
+| Terminal with the bridge (`mod/rc-bridge`) | conversation, sending and stopping; a request not read within 5 s is deleted |
+| Terminal without the bridge | read-only |
+
+The app lists only the panes of AgentRemote's own `tmux` socket (`rc`). A `tmux` you opened separately does not
+appear. For terminal sessions, prompts waiting in Claude's queue show up as **Queued**.
+
+**A session opened by the app** runs `claude -p` with permission rules that always ask for `Write`, `Edit`,
+`NotebookEdit` and `Bash`, even if your own settings allow those tools. The app only offers the
+always-ask and plan-only modes, never a mode that skips permissions. Up to 8 sessions can be open at once. It only runs in a folder that Claude already marked as trusted (open it once in the terminal): `-p`
+mode skips the trust prompt.
+
+**Approval card**: `Bash` shows the description and the command; `Write`, `Edit` and `NotebookEdit` show the file and
+the content or the lines removed and added. The other fields are shown alongside, and the full JSON is collapsed.
+Nothing is truncated. Control characters and text-direction characters are shown as `\u{…}`. You answer with
+**Allow** or **Deny**.
+
+**Ultracode** applies to the session only; its state is read from `claude` when the conversation opens and checked
+again after a change. **Fast mode** is not in the app: `claude` accepts the setting, but Haiku, the only model used
+in tests, does not support it, and reading the setting back only returns what was asked for.
+
+**System blocks**: in the conversation, `<system-reminder>` and similar blocks become a note ("Hidden block: …");
+commands, their output and task notices become one line, and a message from another agent shows its first line. This
+only applies to a block that starts a line, outside a code fence.
+
+**Resume in the app**: ends the terminal session with `SIGTERM` and resumes the same conversation in the app's
+`tmux`, with the same arguments. It refuses a session that is working, waiting for an answer, or has no saved
+conversation, and a command-line option the app does not know. The arguments are kept, including those that loosen
+permissions. It also refuses a session that uses Bedrock, Vertex, Foundry, or its own key or token without a profile
+that defines them.
+
+### Sending to a pane
+
+- With a permission request open (`waiting` status or a dialog on screen), the app refuses. A line containing
+  `Do you want to proceed`, or starting with `❯ 1.`, in the last 15 lines of the screen counts as a dialog.
+- The state is checked again before each step of the send. If the pane changed (Claude exited and it became a shell,
+  for example), the send stops.
+- In Claude, the text is pasted (bracketed paste). Only text starting with `/` or `!` is typed, because commands and
+  `!` only work when typed.
+- Claude or `node` without a session record: refused.
+- Another CLI: the text is only pasted, on a single line, and only if the program accepts bracketed paste. Enter is
+  pressed from the terminal screen.
+- Shell: the text is typed and executed. Images are not sent to a shell.
+- Control characters other than the line break: refused.
+- Screen keys: `Enter`, `Escape`, arrows, `Tab`, `BTab`, `BSpace`, `C-c`, `C-d`, `C-j`, `C-r`, `C-l`, `C-u`, `Space`,
+  `PPage`, `NPage`, `Home`, `End`, `1`, `2`, `3`, `y` and `n`.
+
+### Usage limits
+
+The Usage tab (`/api/usage`) shows real numbers only: the limits from `~/.claude/state/statusline-last.json` and the output of the
+profiles' `usage` commands, cached for 60 seconds. The file is read every 5 seconds, and the last valid limit of each
+window (5 hours and week) is kept in memory: a session that writes a null `rate_limits` does not erase it. It
+disappears after 15 minutes without confirmation, when the window rolls over, or when the daemon restarts.
+
+## Bridge for sessions that are already open
+
+The `mod/rc-bridge` mod lets the app send messages to, and stop, a session that is already open in a regular terminal.
+It requires a Claude Code version with mod support. Inside Claude:
+
+```text
+/plugin marketplace add /path/to/the/repository/mod
+/plugin install rc-bridge@agent-remote
+/reload-plugins
+```
+
+The bridge reads `~/.config/agent-remote/inbox/<session>/` once per second and marks the session as active in an
+`alive` file. The daemon only offers sending to a session whose heartbeat is less than 5 seconds old.
+
+**Any process of your user that writes to that folder sends a prompt as if it were you**, with or without the app.
+
+## Profiles
+
+`~/.config/agent-remote/profiles.json`, with an example in `profiles.example.json`. Read when the daemon starts.
+
+| Field | Purpose |
+|---|---|
+| `id`, `label` | identification (`id` with `a-z`, `0-9`, `-` and `_`, up to 32 characters) |
+| `type` | `claude` (conversation in the app) or `terminal` (opens a pane) |
+| `command` | program and initial arguments |
+| `env`, `envFiles` | variables; `envFiles` reads the secret from a file, so it never goes through the command line |
+| `args` | extra arguments for `claude` sessions |
+| `folders` | allowed folders (empty: any folder under the home directory) |
+| `unset` | inherited variables to remove (default `CLAUDE*`, `ANTHROPIC*`) |
+| `usage` | optional usage command, no shell |
+
+Without a file, the app discovers the `codex`, `agy`, `opencode` and `hermes` CLIs on the `PATH`, and any
+`~/.config/*/settings.json` with `env.ANTHROPIC_BASE_URL`, without running anything. No secret value appears in the API
+or in logs. CLIs other than Claude have not been tested.
+
+The `usage` command prints lines in one of these formats:
+
+```text
+<window>: restam 40% reset=2026-01-01T00:00:00Z
+pessoal enabled=true dia=1.5/10 reset=<ISO> semana=4/50 reset=<ISO>
+```
+
+(The keywords `restam`, `pessoal`, `dia` and `semana` are literal: the parser only recognizes them in Portuguese.)
+
+## Images
+
+PNG, JPEG, GIF or WebP, up to 4 per message and 8 MB each. The app shrinks the image to 2048 px on its longest side and
+converts it to JPEG on the device before sending. They are stored in `~/.config/agent-remote/uploads/` and deleted when
+they are more than 24 hours old, on each upload or use of an image.
+
+| Session | How the image arrives |
+|---|---|
+| Opened by the app | attached to the message |
+| In the app's `tmux` | pasted path, which Claude turns into an attachment |
+| Through the bridge | path in the text; Claude may ask permission to read it |
+
+## Security
+
+Whoever has a paired device runs any command on this machine, through the terminal (`tmux`), **without approval**.
+Authentication is `Authorization: Bearer` only. Revoke devices you do not use. Traffic is HTTP inside Tailscale, which
+already encrypts the path; do not expose the port outside it.
+
+- The daemon refuses any `RC_HOST` outside `100.64.0.0/10` and loopback.
+- `Host` and `Origin` must be exactly `RC_HOST:RC_PORT`; the CSP allows no inline script or style.
+- Limit of 128 connections (32 per address), 10 s for the header and 30 s for the body.
+- `~/.config/agent-remote/` is created with mode `0700`; the server keeps only the hash of each device's token.
+
+The full threat model and how to report a flaw are in [SECURITY.md](SECURITY.md).
+
+## Architecture
+
+```text
+src/        Rust daemon (axum + hyper): src/http/ (routes and protections), src/session/ (claude -p sessions),
+            tmux, bridge, profiles, pairing, uploads
+web/        web app in React + TypeScript + Vite + Tailwind; the output of web/dist/ is embedded in the binary
+mod/        rc-bridge marketplace and plugin (a Claude Code mod, in TypeScript)
+```
+
+`agent-remote` is a single process: it serves the app and the HTTP API, opens the local socket for the `pair`,
+`devices` and `revoke` commands, reads Claude's session records in `~/.claude/sessions/` and transcripts in
+`~/.claude/projects/`, and controls `tmux` through the `rc` socket.
+
+## Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `RC_HOST` | required: Tailscale IP (`tailscale ip -4`) or loopback |
+| `RC_PORT` | daemon port (default `3790`) |
+| `RC_NAME` | machine name shown in the app (default: `/etc/hostname`) |
+| `RC_TMUX_SOCKET` | `tmux` socket (default `rc`) |
+| `XDG_RUNTIME_DIR` | where the local socket and the temporary profile files live |
+
+To test without disturbing a daemon that is already running, use your own `RC_TMUX_SOCKET`, `RC_PORT` and
+`XDG_RUNTIME_DIR`.
+
+## Troubleshooting
+
+The messages below are quoted as the daemon prints them.
+
+| Symptom | Cause and fix |
+|---|---|
+| `RC_HOST is required` | start with `RC_HOST=$(tailscale ip -4) agent-remote` |
+| `RC_HOST must be a Tailscale IP (100.64.0.0/10) or loopback` | the address is outside that range; check with `tailscale ip -4` |
+| `could not bind <address>` | the port is in use (another daemon?) or the IP is not this computer's; change `RC_PORT` |
+| `the daemon is not running` | `pair`, `devices` and `revoke` need the daemon running, with the same `XDG_RUNTIME_DIR` |
+| `XDG_RUNTIME_DIR is not set` | export the variable (for example `/run/user/$(id -u)`) |
+| `Origin rejected` (403) | open exactly `http://<RC_HOST>:<RC_PORT>`; a MagicDNS name or another IP is refused |
+| `Device not paired` (401) | token revoked or missing: generate a new link with `agent-remote pair` |
+| `Link already used or expired` | the link is valid for 5 minutes and one use: generate another |
+| `Claude does not trust this folder yet` | open Claude once in that folder in a terminal and accept the prompt |
+| `Terminal or unknown session: read-only` | the session is not the app's and has no bridge; install `rc-bridge` or open it with `agent-remote init` |
+| `The bridge for this session is not active` | the mod is not loaded in that session: `/reload-plugins` |
+| `A request is open: answer it from the Screen view` | the session is waiting for a permission; answer on the Screen tab or on the computer |
+| `The image expired: send it again` | images older than 24 hours are deleted |
+| `Limit of 8 sessions opened by the app` | end a session opened by the app |
+| `The folder must be inside your home directory` | the app only opens sessions and terminals under your `HOME` |
+| `could not run tmux` | install `tmux` and check that it is on the daemon's `PATH` |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE).
