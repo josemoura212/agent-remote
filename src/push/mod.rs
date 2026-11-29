@@ -1,3 +1,4 @@
+mod ece;
 mod endpoint;
 mod vapid;
 mod watch;
@@ -10,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, anyhow, bail};
-use axum::http::{HeaderValue, StatusCode, header};
+use anyhow::{Context, Result, bail};
+use axum::http::{Method, Request, StatusCode, header};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use http_body_util::Full;
@@ -20,11 +21,10 @@ use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
+use p256::PublicKey;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use web_push_native::p256::PublicKey;
-use web_push_native::{Auth, WebPushBuilder};
 
 use crate::names::is_plain_name;
 
@@ -39,7 +39,6 @@ const HOUR: Duration = Duration::from_hours(1);
 const HOUR_BUDGET: usize = 30;
 const TTL: Duration = Duration::from_mins(10);
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
-const AUTH_BYTES: usize = 16;
 const TOPIC_CHARS: usize = 22;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -108,7 +107,7 @@ impl std::fmt::Debug for Subscription {
 }
 
 impl Subscription {
-    fn keys(&self) -> Result<(PublicKey, Auth)> {
+    fn keys(&self) -> Result<(PublicKey, Vec<u8>)> {
         let public = URL_SAFE_NO_PAD
             .decode(&self.p256dh)
             .ok()
@@ -117,9 +116,9 @@ impl Subscription {
         let auth = URL_SAFE_NO_PAD
             .decode(&self.auth)
             .ok()
-            .filter(|bytes| bytes.len() == AUTH_BYTES)
+            .filter(|bytes| bytes.len() == ece::AUTH_BYTES)
             .context("invalid auth secret")?;
-        Ok((public, Auth::clone_from_slice(&auth)))
+        Ok((public, auth))
     }
 }
 
@@ -184,25 +183,21 @@ impl Sender {
         let (public, auth) = subscription.keys()?;
         let payload =
             json!({ "kind": kind.as_str(), "lang": subscription.lang.as_str(), "url": url });
-        let mut request = WebPushBuilder::new(uri, public, auth)
-            .with_valid_duration(TTL)
-            .build(payload.to_string())
-            .map_err(|_| anyhow!("could not encrypt the notification"))?;
-        let headers = request.headers_mut();
-        headers.insert(
-            header::AUTHORIZATION,
-            HeaderValue::from_str(&self.vapid.authorization(&audience))?,
-        );
-        headers.insert("urgency", HeaderValue::from_static(kind.urgency()));
-        headers.insert("topic", HeaderValue::from_str(topic)?);
-        let response = tokio::time::timeout(
-            SEND_TIMEOUT,
-            self.client
-                .request(request.map(|body| Full::new(Bytes::from(body)))),
-        )
-        .await
-        .context("the push service did not answer in time")?
-        .context("could not reach the push service")?;
+        let body = ece::encrypt(payload.to_string().as_bytes(), &public, &auth)?;
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header("ttl", TTL.as_secs())
+            .header(header::CONTENT_ENCODING, "aes128gcm")
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .header(header::AUTHORIZATION, self.vapid.authorization(&audience))
+            .header("urgency", kind.urgency())
+            .header("topic", topic)
+            .body(Full::new(Bytes::from(body)))?;
+        let response = tokio::time::timeout(SEND_TIMEOUT, self.client.request(request))
+            .await
+            .context("the push service did not answer in time")?
+            .context("could not reach the push service")?;
         Ok(response.status())
     }
 }
