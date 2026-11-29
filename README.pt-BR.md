@@ -25,8 +25,15 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/josemour
 
 O `agent-remote setup` confere o que você precisa: `tmux`, Tailscale instalado e logado, `XDG_RUNTIME_DIR`, Claude Code
 instalado e logado e uma porta livre. Para cada item que falta, explica o motivo, mostra o comando exato e só o roda se
-você responder sim (o padrão é não; sem terminal interativo ele nunca roda nada). Ele nunca liga HTTPS, Funnel nem
-`tailscale serve`. Com tudo pronto, oferece um serviço de usuário do systemd, sobe o daemon e mostra o QR de pareamento.
+você responder sim (o padrão é não; sem terminal interativo ele nunca roda nada). O padrão é HTTP simples no seu
+endereço do Tailscale. Ele nunca usa Funnel. Com tudo pronto, oferece um serviço de usuário do systemd, sobe o daemon e
+mostra o QR de pareamento.
+
+Se o HTTPS estiver ligado na sua tailnet, o setup também o oferece como opção. Antes, avisa que o nome da máquina vai
+para o registro público do Certificate Transparency, depois mostra o comando exato (`tailscale serve --bg <porta>`,
+que precisa de sudo) e só o roda se você responder sim. O daemon então sobe com `RC_HOST=127.0.0.1` e
+`RC_PUBLIC_ORIGIN`. Se você recusar, ou o comando falhar, ele mantém o HTTP simples. Os passos manuais estão em
+[Opcional: HTTPS com `tailscale serve`](#opcional-https-com-tailscale-serve).
 
 O arquivo de soma vem da mesma release que o pacote: ele pega um download corrompido ou cortado, não uma release
 comprometida. Para ler o script antes, baixe o `install.sh`, leia e rode `sh install.sh`. Com `--dry-run` ele mostra o
@@ -147,6 +154,24 @@ de área de transferência). Para ter HTTPS, deixe o Tailscale terminar o TLS na
 
 `RC_PUBLIC_ORIGIN` aceita só `https://` e um nome de host (sem caminho, curinga ou IP) e exige `RC_HOST` no loopback.
 O endereço `http://127.0.0.1:<RC_PORT>` continua funcionando no próprio computador.
+
+### Opcional: notificações push
+
+Com o HTTPS ligado, o app pode avisar quando uma sessão espera por você, termina, acaba ou parece travada. Fica
+desligado até um aparelho ativar no app, e no iPhone e iPad exige o app na Tela de Início (iOS 16.4 ou superior).
+
+**Esta é a única vez em que o daemon fala com um terceiro.** Para entregar a notificação, ele faz uma chamada HTTPS de
+saída ao serviço de push do fabricante do navegador do celular (Apple, Google ou Mozilla). O texto vai criptografado
+de ponta a ponta, mas o fabricante vê quando a notificação é enviada, o tamanho dela e qual computador fala com qual
+aparelho. O daemon só envia para os hosts desses três, por HTTPS. Se você filtra tráfego de saída, libere
+`*.push.apple.com`, `fcm.googleapis.com` e `updates.push.services.mozilla.com`. O daemon também precisa do
+repositório de certificados do sistema (`ca-certificates`).
+
+A notificação leva só uma frase fixa por tipo e a rota do próprio app: nunca nome de sessão, pasta, comando, arquivo
+nem nada que o agente escreveu. Não há botões Permitir ou Negar: o toque abre o app, onde você vê o pedido inteiro.
+Um aparelho que usou o app nos últimos segundos não é notificado, e rajadas são fundidas. A chave de assinatura
+VAPID (`vapid.key`) e as assinaturas (`push.json`) ficam em `~/.config/agent-remote/` com modo `0600`. Revogar um
+aparelho, ou "desconectar este aparelho", apaga a assinatura dele.
 
 ## Uso
 
@@ -272,7 +297,8 @@ O comando de `usage` imprime linhas em um destes formatos:
 pessoal enabled=true dia=1.5/10 reset=<ISO> semana=4/50 reset=<ISO>
 ```
 
-As palavras `restam`, `pessoal`, `dia` e `semana` são literais: o leitor só as reconhece em português.
+As palavras são literais. O leitor as aceita em português (`restam`, `pessoal`, `dia`, `semana`) e em inglês
+(`remaining`, `personal`, `day`, `week`).
 
 ## Imagens
 

@@ -34,6 +34,7 @@ Only the latest version of the main branch receives fixes.
 | Approving without seeing | the permission card shows the whole request; control characters and text-direction characters are shown escaped |
 | Text typed blindly into a pane | the app refuses to send while a request is open and re-checks the state before each step |
 | Configuration read by another user on the machine | `~/.config/agent-remote/` with mode `0700`; pairing, upload and profile-environment files with `0600` |
+| The daemon used to reach arbitrary hosts through push | the subscription endpoint must be HTTPS on a known Apple, Google or Mozilla push host |
 | A revoked device staying connected | revoking drops the streams that are already open |
 
 Sessions opened by the app run with rules that always ask for `Write`, `Edit`, `NotebookEdit` and `Bash`, and the app
@@ -51,6 +52,13 @@ only offers the always-ask and plan-only modes.
 - With HTTPS, the machine name goes to the public Certificate Transparency log. Rename the machine first if the name
   is sensitive. The daemon trusts nothing but the proxy: it listens on loopback only, and it ignores forwarding
   headers because any local process could forge them.
+- **Push is the first traffic to a third party.** It is off unless a device subscribes (and it needs HTTPS). The
+  daemon then calls the push service of Apple, Google or Mozilla, and only those hosts over HTTPS: the endpoint comes
+  from the browser, so any other host is refused. The payload is encrypted (RFC 8291) and fixed by kind, with no
+  session name, folder, command or agent text, but the vendor sees timing, size and the daemon-to-device link. The
+  VAPID key and the subscriptions (capability URLs) are in `~/.config/agent-remote/` with mode `0600` and never in a
+  log or an API response; a subscription belongs to one device and is deleted when it is revoked or the push service
+  answers 404 or 410.
 - Several peers on your tailnet together can still tie up the connections and make the app unavailable. With HTTPS
   every connection comes from `127.0.0.1`, so a single peer can do it alone, for as long as it keeps opening
   connections. The remedy is the tailnet ACL: only your own devices should reach the machine.

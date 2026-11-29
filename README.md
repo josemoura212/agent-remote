@@ -24,9 +24,15 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/josemour
 
 `agent-remote setup` checks what you need: `tmux`, Tailscale installed and signed in, `XDG_RUNTIME_DIR`, Claude Code
 installed and signed in, and a free port. For each missing item it explains why, shows the exact command and runs it
-only if you answer yes (the default is no; without an interactive terminal it never runs anything). It never turns on
-HTTPS, Funnel or `tailscale serve`. When everything is ready it offers a systemd user service, starts the daemon and
-shows the pairing QR code.
+only if you answer yes (the default is no; without an interactive terminal it never runs anything). The default is
+plain HTTP on your Tailscale address. It never uses Funnel. When everything is ready it offers a systemd user service,
+starts the daemon and shows the pairing QR code.
+
+If HTTPS is enabled on your tailnet, setup also offers it as an option. It first warns that the machine name goes into
+the public Certificate Transparency log, then shows the exact command (`tailscale serve --bg <port>`, which needs
+sudo) and runs it only if you answer yes. The daemon then starts with `RC_HOST=127.0.0.1` and `RC_PUBLIC_ORIGIN`. If
+you decline, or the command fails, it keeps plain HTTP. The manual steps are in
+[Optional: HTTPS through `tailscale serve`](#optional-https-through-tailscale-serve).
 
 The checksum file comes from the same release as the archive: it catches a corrupted or cut download, not a
 compromised release. To read the script first, download `install.sh`, read it and run `sh install.sh`. Add `--dry-run`
@@ -148,6 +154,24 @@ API). To get HTTPS, let Tailscale terminate TLS in front of the daemon:
 
 `RC_PUBLIC_ORIGIN` accepts only `https://` and a host name (no path, wildcard or IP), and requires `RC_HOST` to be
 loopback. The plain `http://127.0.0.1:<RC_PORT>` address keeps working on the computer itself.
+
+### Optional: push notifications
+
+With HTTPS on, the app can notify you when a session waits for you, finishes, ends or looks stuck. It is off until a
+device turns it on in the app, and it needs the app added to the Home Screen on iPhone and iPad (iOS 16.4 or later).
+
+**This is the only time the daemon talks to a third party.** To deliver a notification it makes an outbound HTTPS call
+to the push service of the phone's browser vendor (Apple, Google or Mozilla). The text is encrypted end to end, but
+the vendor sees when a notification is sent, its size, and which computer talks to which device. The daemon only
+sends to those three vendors' hosts, over HTTPS. If you filter outbound traffic, allow `*.push.apple.com`,
+`fcm.googleapis.com` and `updates.push.services.mozilla.com`. The daemon also needs the system certificate store
+(`ca-certificates`).
+
+The notification carries only a fixed sentence by kind and the app's own route: never a session name, folder,
+command, file or anything the agent wrote. There are no Allow or Deny buttons: a tap opens the app, where you see the
+whole request. A device that used the app in the last few seconds is not notified, and bursts are merged. The
+VAPID signing key (`vapid.key`) and the subscriptions (`push.json`) live in `~/.config/agent-remote/` with mode
+`0600`. Revoking a device, or "disconnect this device", deletes its subscription.
 
 ## Usage
 
@@ -271,11 +295,12 @@ or in logs. CLIs other than Claude have not been tested.
 The `usage` command prints lines in one of these formats:
 
 ```text
-<window>: restam 40% reset=2026-01-01T00:00:00Z
-pessoal enabled=true dia=1.5/10 reset=<ISO> semana=4/50 reset=<ISO>
+<window>: remaining 40% reset=2026-01-01T00:00:00Z
+personal enabled=true day=1.5/10 reset=<ISO> week=4/50 reset=<ISO>
 ```
 
-(The keywords `restam`, `pessoal`, `dia` and `semana` are literal: the parser only recognizes them in Portuguese.)
+(The keywords are literal. The parser accepts them in English (`remaining`, `personal`, `day`, `week`) and in
+Portuguese (`restam`, `pessoal`, `dia`, `semana`).)
 
 ## Images
 
