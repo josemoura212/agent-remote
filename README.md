@@ -5,6 +5,9 @@
 Control the coding agent sessions running on your computer from your phone, over [Tailscale](https://tailscale.com).
 Self-hosted: a single Rust daemon and a small web app, no third-party server. Linux only for now.
 
+The app speaks English, Portuguese (pt-BR) and Spanish: it follows the phone and can be changed in Settings. Daemon
+logs and the command line are in English.
+
 Independent project, not affiliated with Anthropic or with the makers of the other CLIs.
 
 > **Read before installing:** a paired device can run any command on your computer. See [Security](#security) and

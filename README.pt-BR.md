@@ -6,6 +6,9 @@ Controle pelo celular as sessões do Claude Code e de outros agentes de terminal
 [Tailscale](https://tailscale.com). Auto-hospedado: um daemon em Rust e um app web pequeno, sem servidor de terceiros.
 Por enquanto, só Linux. Tudo fica na sua máquina e só é acessível pela sua rede do Tailscale.
 
+O app fala inglês, português (pt-BR) e espanhol: segue o idioma do celular e pode ser trocado em Ajustes. Os logs
+do daemon e a linha de comando são em inglês.
+
 Projeto independente, sem vínculo com a Anthropic nem com os fabricantes das outras CLIs.
 
 > **Leia antes de instalar:** um aparelho pareado executa qualquer comando no seu computador. Veja
