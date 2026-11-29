@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use agent_remote::config::Config;
 use agent_remote::http::App;
-use agent_remote::{admin, config, http, server, tmux};
+use agent_remote::{admin, config, http, server, setup, tmux};
 use anyhow::{Context, Result, bail};
 use tokio::net::TcpListener;
 
@@ -12,6 +12,7 @@ agent-remote init [name] open here a tmux session visible in the app (i)
 agent-remote pair        create a pairing link (p)
 agent-remote devices     list paired devices (d)
 agent-remote revoke <id> revoke a device (r)
+agent-remote setup       check what is missing, offer to install it, then start (--check only reports)
 agent-remote help        show this help
 ";
 
@@ -56,6 +57,7 @@ fn main() -> Result<()> {
             let id = words.next().context("usage: agent-remote revoke <id>")?;
             admin_command(&format!("revoke {id}"))
         }
+        Some("setup") => setup::run(&words.collect::<Vec<_>>()),
         Some("help" | "-h" | "--help") => Ok(std::io::stdout().write_all(HELP.as_bytes())?),
         Some(other) => bail!("Unknown command: {other}. See agent-remote help"),
     }

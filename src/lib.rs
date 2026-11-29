@@ -12,6 +12,7 @@ pub mod profile;
 mod queue;
 pub mod server;
 pub mod session;
+pub mod setup;
 mod status;
 pub mod takeover;
 pub mod terminal;

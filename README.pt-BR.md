@@ -14,8 +14,29 @@ Projeto independente, sem vínculo com a Anthropic nem com os fabricantes das ou
 > **Leia antes de instalar:** um aparelho pareado executa qualquer comando no seu computador. Veja
 > [Segurança](#segurança) e [SECURITY.md](SECURITY.md).
 
+## Instalação rápida
+
+Um comando, no Linux (x86_64). Ele baixa a última release, confere o SHA-256, instala o `agent-remote` em
+`~/.local/bin` (sem root) e roda `agent-remote setup`:
+
+```bash
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/josemoura212/agent-remote/main/install.sh | sh
+```
+
+O `agent-remote setup` confere o que você precisa: `tmux`, Tailscale instalado e logado, `XDG_RUNTIME_DIR`, Claude Code
+instalado e logado e uma porta livre. Para cada item que falta, explica o motivo, mostra o comando exato e só o roda se
+você responder sim (o padrão é não; sem terminal interativo ele nunca roda nada). Ele nunca liga HTTPS, Funnel nem
+`tailscale serve`. Com tudo pronto, oferece um serviço de usuário do systemd, sobe o daemon e mostra o QR de pareamento.
+
+O arquivo de soma vem da mesma release que o pacote: ele pega um download corrompido ou cortado, não uma release
+comprometida. Para ler o script antes, baixe o `install.sh`, leia e rode `sh install.sh`. Com `--dry-run` ele mostra o
+que faria sem mudar nada. Para só conferir a máquina depois, rode `agent-remote setup --check`.
+
+Os passos manuais estão em [Instalação](#instalação).
+
 ## Sumário
 
+- [Instalação rápida](#instalação-rápida)
 - [O que faz](#o-que-faz)
 - [Requisitos](#requisitos)
 - [Instalação](#instalação)
@@ -46,6 +67,8 @@ Projeto independente, sem vínculo com a Anthropic nem com os fabricantes das ou
 - `XDG_RUNTIME_DIR` definido (qualquer sessão de usuário com `systemd` já define)
 
 ## Instalação
+
+O jeito manual, compilando do código-fonte. A [instalação rápida](#instalação-rápida) faz tudo isto por você.
 
 1. Clone o repositório e entre nele.
 
@@ -96,6 +119,35 @@ Projeto independente, sem vínculo com a Anthropic nem com os fabricantes das ou
 
 7. Opcional: instale a [ponte](#ponte-para-sessões-já-abertas) para controlar sessões já abertas no terminal.
 
+### Opcional: HTTPS com `tailscale serve`
+
+O HTTP puro no IP do Tailscale funciona, mas o navegador o trata como origem insegura (sem notificações e sem a API
+de área de transferência). Para ter HTTPS, deixe o Tailscale terminar o TLS na frente do daemon:
+
+1. No painel de administração do Tailscale, ligue o MagicDNS e **Enable HTTPS**
+   ([guia](https://tailscale.com/kb/1153/enabling-https)).
+2. **Aviso:** o Tailscale publica no log público de Certificate Transparency o nome das máquinas que recebem
+   certificado. Renomeie a máquina antes se o nome for sensível.
+3. Suba o daemon no loopback com a origem pública (o nome MagicDNS da máquina):
+
+   ```bash
+   RC_HOST=127.0.0.1 RC_PUBLIC_ORIGIN=https://<maquina>.<tailnet>.ts.net agent-remote
+   ```
+
+4. Encaminhe o HTTPS para ele, só dentro da tailnet:
+
+   ```bash
+   tailscale serve --bg 3790
+   ```
+
+   **Nunca use `tailscale funnel`**: ele expõe o app para a internet inteira.
+5. Pareie de novo com `agent-remote pair`; ele imprime o link HTTPS. O token fica no armazenamento do navegador, que
+   pertence a uma única origem: todo aparelho precisa parear de novo e o app da Tela de Início precisa ser adicionado
+   de novo a partir do endereço novo.
+
+`RC_PUBLIC_ORIGIN` aceita só `https://` e um nome de host (sem caminho, curinga ou IP) e exige `RC_HOST` no loopback.
+O endereço `http://127.0.0.1:<RC_PORT>` continua funcionando no próprio computador.
+
 ## Uso
 
 ### Comandos
@@ -107,6 +159,7 @@ Projeto independente, sem vínculo com a Anthropic nem com os fabricantes das ou
 | `agent-remote pair` | `p` | gera o link de pareamento (5 minutos, um uso) e, num terminal, o QR dele |
 | `agent-remote devices` | `d` | lista os aparelhos |
 | `agent-remote revoke <id>` | `r` | revoga um aparelho e derruba os streams abertos dele |
+| `agent-remote setup [--check]` | | confere o que falta, oferece instalar e sobe o daemon (`--check` só relata) |
 | `agent-remote help` | | ajuda |
 
 Os comandos `pair`, `devices` e `revoke` falam com o daemon por um socket local (`$XDG_RUNTIME_DIR/agent-remote.sock`,
@@ -240,8 +293,10 @@ A autenticação é só por `Authorization: Bearer`. Revogue o que não usa. O t
 cifra o caminho; não exponha a porta fora dele.
 
 - O daemon recusa qualquer `RC_HOST` fora de `100.64.0.0/10` e do loopback.
-- `Host` e `Origin` precisam ser exatamente `RC_HOST:RC_PORT`; a CSP não permite script nem estilo inline.
-- Limite de 128 conexões (32 por endereço), 10 s para o cabeçalho e 30 s para o corpo.
+- `Host` e `Origin` precisam ser exatamente `RC_HOST:RC_PORT` (mais `RC_PUBLIC_ORIGIN`, quando definida, comparada por
+  inteiro); a CSP não permite script nem estilo inline.
+- Limite de 128 conexões (32 por endereço; com HTTPS toda conexão vem do proxy local, então o teto é 128 no total),
+  10 s para o cabeçalho e 30 s para o corpo.
 - `~/.config/agent-remote/` é criada com permissão `0700`; o servidor guarda só o hash do token de cada aparelho.
 
 O modelo de ameaça completo e como relatar uma falha estão em [SECURITY.md](SECURITY.md) (em inglês).
@@ -264,6 +319,7 @@ controla o `tmux` pelo socket `rc`.
 | Variável | Para quê |
 |---|---|
 | `RC_HOST` | obrigatória: IP do Tailscale (`tailscale ip -4`) ou loopback |
+| `RC_PUBLIC_ORIGIN` | opcional: `https://<maquina>.<tailnet>.ts.net` atrás do `tailscale serve`; exige `RC_HOST` no loopback |
 | `RC_PORT` | porta do daemon (padrão `3790`) |
 | `RC_NAME` | nome da máquina mostrado no app (padrão: `/etc/hostname`) |
 | `RC_TMUX_SOCKET` | socket `tmux` (padrão `rc`) |
@@ -282,7 +338,8 @@ As mensagens abaixo aparecem como o daemon as imprime (em inglês).
 | `could not bind <endereço>` | a porta está em uso (outro daemon?) ou o IP não é deste computador; troque `RC_PORT` |
 | `the daemon is not running` | `pair`, `devices` e `revoke` precisam do daemon no ar, com o mesmo `XDG_RUNTIME_DIR` |
 | `XDG_RUNTIME_DIR is not set` | exporte a variável (por exemplo `/run/user/$(id -u)`) |
-| `Origin rejected` (403) | abra exatamente `http://<RC_HOST>:<RC_PORT>`; nome MagicDNS ou outro IP é recusado |
+| `Origin rejected` (403) | abra exatamente `http://<RC_HOST>:<RC_PORT>` (ou a `RC_PUBLIC_ORIGIN`); qualquer outro nome ou IP é recusado |
+| `RC_PUBLIC_ORIGIN must ...` | ela aceita só `https://<nome de host>`, sem caminho, curinga, IP nem `:443`, e `RC_HOST` precisa ser loopback |
 | `Device not paired` (401) | token revogado ou ausente: gere um link novo com `agent-remote pair` |
 | `Link already used or expired` | o link vale 5 minutos e um uso: gere outro |
 | `Claude does not trust this folder yet` | abra o Claude uma vez nessa pasta no terminal e aceite o aviso |
