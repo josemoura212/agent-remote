@@ -160,6 +160,21 @@ export const ptBR: Dictionary = {
   'settings.language': 'Idioma',
   'settings.automatic': 'Automático',
 
+  'push.title': 'Notificações',
+  'push.status': 'Este aparelho',
+  'push.on': 'Ligadas',
+  'push.off': 'Desligadas',
+  'push.enable': 'Ligar notificações',
+  'push.disable': 'Desligar notificações',
+  'push.test': 'Enviar um teste',
+  'push.testSent': 'Teste enviado',
+  'push.notGranted': 'A permissão não foi concedida',
+  'push.insecure': 'As notificações precisam de conexão segura (HTTPS). Abra o app pelo endereço HTTPS.',
+  'push.iosHome': 'No iPhone e no iPad, adicione o app à Tela de Início primeiro e abra por lá.',
+  'push.unsupported': 'Este navegador não tem suporte a notificações.',
+  'push.denied': 'As notificações estão bloqueadas para este site. Libere nas configurações do navegador.',
+  'push.serverOff': 'As notificações ainda não foram configuradas no computador.',
+
   'devices.revoke': 'Revogar',
   'devices.revokeConfirm': 'Revogar {name}, pareado em {created}?',
 };

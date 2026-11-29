@@ -158,6 +158,21 @@ export const en = {
   'settings.language': 'Language',
   'settings.automatic': 'Automatic',
 
+  'push.title': 'Notifications',
+  'push.status': 'This device',
+  'push.on': 'On',
+  'push.off': 'Off',
+  'push.enable': 'Turn on notifications',
+  'push.disable': 'Turn off notifications',
+  'push.test': 'Send a test',
+  'push.testSent': 'Test sent',
+  'push.notGranted': 'Permission was not granted',
+  'push.insecure': 'Notifications need a secure connection (HTTPS). Open the app through its HTTPS address.',
+  'push.iosHome': 'On iPhone and iPad, add the app to the Home Screen first, then open it from there.',
+  'push.unsupported': 'This browser does not support notifications.',
+  'push.denied': 'Notifications are blocked for this site. Allow them in the browser settings.',
+  'push.serverOff': 'Notifications are not set up on the computer yet.',
+
   'devices.revoke': 'Revoke',
   'devices.revokeConfirm': 'Revoke {name}, paired on {created}?',
 };
