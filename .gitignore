@@ -1,0 +1,6 @@
+/target/
+/web/dist/
+HANDOFF.md
+mod/**/.claude-plugin/types/
+profiles.json
+.env
