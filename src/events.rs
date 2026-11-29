@@ -145,6 +145,7 @@ pub fn normalize(message: &Value) -> Vec<Value> {
 struct Inner {
     history: VecDeque<Value>,
     live: broadcast::Sender<Value>,
+    count: u64,
 }
 
 #[derive(Debug)]
@@ -157,6 +158,7 @@ impl Default for EventLog {
         let inner = Inner {
             history: VecDeque::new(),
             live: broadcast::Sender::new(256),
+            count: 0,
         };
         Self {
             inner: Mutex::new(inner),
@@ -171,9 +173,18 @@ impl EventLog {
         if inner.history.len() >= MAX_EVENTS {
             inner.history.pop_front();
         }
+        inner.count = inner.count.saturating_add(1);
         inner.history.push_back(event.clone());
         // With no subscriber the send fails, and the history already kept the event.
         let _ = inner.live.send(event);
+    }
+
+    // The history is capped, so its length cannot tell whether the session is still producing events.
+    pub fn count(&self) -> u64 {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .count
     }
 
     pub fn subscribe(&self) -> (Vec<Value>, broadcast::Receiver<Value>) {

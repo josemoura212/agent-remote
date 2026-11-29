@@ -3,6 +3,7 @@ mod devices;
 mod guard;
 mod messages;
 mod panes;
+mod push;
 mod sessions;
 mod stream;
 
@@ -14,22 +15,24 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::json;
 
 use crate::auth::Auth;
 use crate::config::{self, Config};
+use crate::push::Push;
 use crate::session::Sessions;
 use crate::terminal::{self, Registry};
 use crate::uploads;
 use crate::usage::Usage;
 
-use assets::{ICON_LARGE, ICON_SMALL, MANIFEST, PAGE, SCRIPT, STYLE, icon};
+use assets::{ICON_LARGE, ICON_SMALL, MANIFEST, PAGE, SCRIPT, STYLE, WORKER, icon};
 use devices::{devices, disconnect, pair, revoke};
 use guard::{MAX_BODY_BYTES, UPLOAD_PATH, require_device, same_origin, timed_body};
 use messages::{message, upload};
 use panes::{open_pane, pane_close, pane_input, pane_key, pane_screen};
+use push::{push_status, push_subscribe, push_test, push_unsubscribe};
 use sessions::{
     create, current_settings, end, interrupt, list, meta, permission, profiles, settings,
     take_over, usage,
@@ -42,6 +45,7 @@ const USAGE_SAMPLE: Duration = Duration::from_secs(5);
 pub struct App {
     pub config: Config,
     pub auth: Auth,
+    pub push: Arc<Push>,
     pub sessions: Sessions,
     usage: Usage,
     takeovers: Mutex<HashSet<String>>,
@@ -49,10 +53,13 @@ pub struct App {
 
 impl App {
     pub fn new(config: Config) -> anyhow::Result<Self> {
-        let auth = Auth::load(&config::config_dir(&config.home))?;
+        let dir = config::config_dir(&config.home);
+        let auth = Auth::load(&dir)?;
+        let push = Push::load(&dir, config.public.is_some())?;
         Ok(Self {
             config,
             auth,
+            push,
             sessions: Sessions::default(),
             usage: Usage::default(),
             takeovers: Mutex::default(),
@@ -60,7 +67,7 @@ impl App {
     }
 
     // The app's own claude sessions are excluded: they are not terminal sessions.
-    fn terminals(&self) -> Vec<Registry> {
+    pub(crate) fn terminals(&self) -> Vec<Registry> {
         terminal::list(&self.config.home, &self.sessions.pids())
     }
 }
@@ -126,6 +133,12 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/panes/{number}/input", post(pane_input))
         .route("/api/panes/{number}/key", post(pane_key))
         .route("/api/panes/{number}/close", post(pane_close))
+        .route("/api/push", get(push_status))
+        .route(
+            "/api/push/subscription",
+            put(push_subscribe).delete(push_unsubscribe),
+        )
+        .route("/api/push/test", post(push_test))
         .route("/api/devices", get(devices))
         .route("/api/devices/{id}", delete(revoke))
         .route("/api/disconnect", post(disconnect))
@@ -144,6 +157,15 @@ pub fn router(app: Arc<App>) -> Router {
                 (
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     SCRIPT,
+                )
+            }),
+        )
+        .route(
+            "/sw.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    WORKER,
                 )
             }),
         )

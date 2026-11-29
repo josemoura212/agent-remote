@@ -9,6 +9,7 @@ pub mod http;
 pub mod launcher;
 mod names;
 pub mod profile;
+pub mod push;
 mod queue;
 pub mod server;
 pub mod session;

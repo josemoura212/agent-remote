@@ -326,6 +326,19 @@ impl Sessions {
             .collect()
     }
 
+    pub fn observe(&self) -> Vec<(String, &'static str, u64)> {
+        self.lock()
+            .values()
+            .map(|session| {
+                (
+                    session.id.clone(),
+                    session.lock().status,
+                    session.log.count(),
+                )
+            })
+            .collect()
+    }
+
     pub fn pids(&self) -> Vec<u32> {
         self.lock()
             .values()

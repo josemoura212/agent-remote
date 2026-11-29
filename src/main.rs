@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use agent_remote::config::Config;
 use agent_remote::http::App;
-use agent_remote::{admin, config, http, server, setup, tmux};
+use agent_remote::{admin, config, http, push, server, setup, tmux};
 use anyhow::{Context, Result, bail};
 use tokio::net::TcpListener;
 
@@ -28,6 +28,9 @@ async fn daemon() -> Result<()> {
     let app = Arc::new(App::new(config)?);
     tokio::spawn(admin::listen(Arc::clone(&app), socket));
     tokio::spawn(http::sample_usage(Arc::clone(&app)));
+    if app.push.is_available() {
+        tokio::spawn(push::watch(Arc::clone(&app)));
+    }
     tokio::select! {
         () = server::serve(listener, http::router(app), behind_proxy) => {}
         result = tokio::signal::ctrl_c() => result?,

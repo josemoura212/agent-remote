@@ -91,9 +91,10 @@ pub(super) async fn require_device(State(app): Shared, request: Request, next: N
     let paired = |request: &Request| {
         token_from(request.headers()).and_then(|token| app.auth.device_for(token))
     };
-    if paired(&request).is_none() {
+    let Some(first) = paired(&request) else {
         return refused();
-    }
+    };
+    app.push.touch(&first.id);
     let limit = if request.uri().path() == UPLOAD_PATH {
         uploads::MAX_BYTES
     } else {
