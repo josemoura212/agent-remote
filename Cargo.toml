@@ -1,0 +1,79 @@
+[package]
+name = "agent-remote"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "MIT"
+description = "Control your coding agent sessions from your phone, over Tailscale"
+repository = "https://github.com/josemoura212/agent-remote"
+
+[lib]
+name = "agent_remote"
+path = "src/lib.rs"
+
+[[bin]]
+name = "agent-remote"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+axum = "0.8.9"
+base64 = "0.23.1"
+getrandom = "0.4.3"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "service"] }
+qrcode = { version = "0.14.1", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "fs", "net", "signal", "time"] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "symbols"
+
+[lints.rust]
+warnings                      = "deny"
+unsafe_code                   = "deny"
+unused_extern_crates          = "warn"   # transitional: a dependency may land in the next commit
+unused_import_braces          = "deny"
+unused_qualifications         = "deny"
+unreachable_pub               = "deny"
+trivial_casts                 = "deny"
+trivial_numeric_casts         = "deny"
+single_use_lifetimes          = "warn"   # occasional false positives
+missing_debug_implementations = "deny"
+
+[lints.clippy]
+all      = { level = "deny",  priority = -1 }
+pedantic = { level = "deny",  priority = -1 }
+nursery  = { level = "warn",  priority = -1 }
+cargo    = { level = "allow", priority = -1 }   # private crate: publishing rules do not apply
+module_name_repetitions  = "allow"   # crate::foo::FooThing is fine
+missing_errors_doc       = "allow"   # "# Errors" on every Result fn is busywork
+must_use_candidate       = "allow"
+return_self_not_must_use = "allow"   # builders hit this all the time
+redundant_pub_crate      = "allow"   # clashes with unreachable_pub: in a binary, pub trips one and pub(crate) the other
+# missing_panics_doc stays DENY (via pedantic): the goal is zero panics.
+# Restriction (deny): every panic is a deliberate, approved decision.
+unwrap_used             = "deny"
+expect_used             = "deny"
+panic                   = "deny"
+unreachable             = "deny"
+todo                    = "deny"
+unimplemented           = "deny"
+indexing_slicing        = "deny"     # use .get() / slices that return Option/Result
+arithmetic_side_effects = "deny"     # use checked_/saturating_/wrapping_ (or propagate Result/Option)
+
+[lints.rustdoc]
+broken_intra_doc_links  = "deny"
+private_intra_doc_links = "warn"
