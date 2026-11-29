@@ -146,14 +146,15 @@ documentação.
 | 10 | Mais alvos de release | Uma tag já gera no CI o binário Linux x86_64 com SHA-256. Falta: arm64 e procedência assinada | P | Baixo-médio: cuidado de cadeia de suprimentos no job de release |
 | 11 | Último acesso por aparelho e `revoke --all` | O app e `agent-remote devices` mostram só o nome e a data de pareamento, então é difícil achar um aparelho parado ou perdido | P | Baixo |
 | 12 | Um webhook ou `ntfy` para os mesmos eventos | Quem não quer push da Apple ou do Google, ou não quer HTTPS, ainda quer o aviso. Uma URL configurável recebe o mesmo evento genérico | P | Médio: a URL é um segredo e valem as mesmas regras de texto |
+| 13 | Entrada por voz no app, transcrita no computador | O ditado do teclado do iOS e do Android já funciona no campo de mensagem. Um botão de microfone gravaria com `MediaRecorder`, enviaria o áudio e transcreveria com o Whisper (`whisper.cpp`) no computador, então a voz não sai das suas máquinas e funciona igual em todo celular. O reconhecimento de voz do próprio navegador é o caminho mais barato, mas no Android passa pelo Google e no app da Tela de Início do iPhone é instável | M | Médio: envio de áudio, download do modelo e transcrição na GPU ou lenta na CPU |
 
 ## Talvez
 
 | # | Proposta | Problema que resolve | Esforço | Risco |
 |---|---|---|---|---|
-| 13 | App nativo para iOS | O Web Push no iOS exige um app web da Tela de Início, e o README anota que ele guarda os dados separados do Safari. Custos: conta de desenvolvedor Apple, revisão da App Store, uma segunda base de código | G | Alto |
-| 14 | Vários computadores num app só | Um celular, várias máquinas (`RC_NAME` existe), mas o token e a origem pertencem a um daemon | G | Médio-alto: um token por host no navegador |
-| 15 | Navegar e retomar conversas antigas | O app lista só sessões abertas; os transcripts em `~/.claude/projects/` já são lidos para as abertas | M | Baixo-médio: conteúdo antigo exibido no celular |
+| 14 | App nativo para iOS | O Web Push no iOS exige um app web da Tela de Início, e o README anota que ele guarda os dados separados do Safari. Custos: conta de desenvolvedor Apple, revisão da App Store, uma segunda base de código | G | Alto |
+| 15 | Vários computadores num app só | Um celular, várias máquinas (`RC_NAME` existe), mas o token e a origem pertencem a um daemon | G | Médio-alto: um token por host no navegador |
+| 16 | Navegar e retomar conversas antigas | O app lista só sessões abertas; os transcripts em `~/.claude/projects/` já são lidos para as abertas | M | Baixo-médio: conteúdo antigo exibido no celular |
 
 ## Fora do plano
 

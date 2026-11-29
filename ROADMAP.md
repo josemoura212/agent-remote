@@ -143,14 +143,15 @@ the subscription after the app is removed and added again. None of this can be s
 | 10 | More release targets | A tag already builds a Linux x86_64 binary with its SHA-256 in CI. Missing: arm64 and signed provenance | S | Low-medium: supply-chain care for the release job |
 | 11 | Last-seen per device and `revoke --all` | The app and `agent-remote devices` show only a name and the pairing date, so a stale or lost device is hard to spot | S | Low |
 | 12 | A webhook or `ntfy` sink for the same events | People who do not want Apple or Google push, or do not want HTTPS, still want the alert. A configurable URL receives the same generic event | S | Medium: the URL is a secret and the same text rules apply |
+| 13 | Voice input in the app, transcribed on the computer | The keyboard dictation of iOS and Android already works in the message field. A mic button would record with `MediaRecorder`, upload the audio and transcribe it with Whisper (`whisper.cpp`) on the computer, so the voice never leaves your machines and works the same on every phone. The browser's own speech recognition is the cheaper path, but on Android it goes through Google and on an iPhone Home Screen app it is unreliable | M | Medium: audio uploads, a model download and a GPU or slow CPU transcription |
 
 ## Maybe
 
 | # | Proposal | Problem it solves | Effort | Risk |
 |---|---|---|---|---|
-| 13 | A native iOS app | Web Push on iOS needs a Home Screen web app, and the README notes it keeps its data apart from Safari. Costs: an Apple developer account, App Store review, a second codebase | L | High |
-| 14 | Several computers in one app | One phone, many machines (`RC_NAME` exists), but a token and an origin belong to one daemon | L | Medium-high: one token per host in the browser |
-| 15 | Browse and resume past conversations | The app lists open sessions only; the transcripts in `~/.claude/projects/` are already read for open ones | M | Low-medium: old content shown on the phone |
+| 14 | A native iOS app | Web Push on iOS needs a Home Screen web app, and the README notes it keeps its data apart from Safari. Costs: an Apple developer account, App Store review, a second codebase | L | High |
+| 15 | Several computers in one app | One phone, many machines (`RC_NAME` exists), but a token and an origin belong to one daemon | L | Medium-high: one token per host in the browser |
+| 16 | Browse and resume past conversations | The app lists open sessions only; the transcripts in `~/.claude/projects/` are already read for open ones | M | Low-medium: old content shown on the phone |
 
 ## Not planned
 
