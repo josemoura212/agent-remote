@@ -16,6 +16,8 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 const CACHE_FOR: Duration = Duration::from_mins(1);
 // The file only changes when a session redraws the statusline: too old is not current usage.
 const STATUSLINE_FRESH: Duration = Duration::from_mins(15);
+const REMAINING_MARKERS: [&str; 2] = [": remaining ", ": restam "];
+const SPENDING_PREFIXES: [&str; 2] = ["personal enabled=true ", "pessoal enabled=true "];
 const WINDOWS: [(&str, &str); 2] = [
     ("five_hour", "Claude, 5 hours"),
     ("seven_day", "Claude, week"),
@@ -77,9 +79,11 @@ fn reset_of(text: &str) -> Value {
     }
 }
 
-// "conta empresa <janela>: restam 40% reset=<ISO>"
+// "<window>: remaining 40% reset=<ISO>"; "restam" is the Portuguese spelling of "remaining".
 fn remaining_line(label: &str, line: &str) -> Option<Value> {
-    let (name, rest) = line.split_once(": restam ")?;
+    let (name, rest) = REMAINING_MARKERS
+        .iter()
+        .find_map(|marker| line.split_once(marker))?;
     let (percent, tail) = rest.split_once('%')?;
     let left = percent
         .trim()
@@ -93,10 +97,14 @@ fn remaining_line(label: &str, line: &str) -> Option<Value> {
     Some(limit(&format!("{label}, {name}"), left, &resets_at))
 }
 
-// "pessoal enabled=true dia=<gasto>/<teto> reset=<ISO> semana=<gasto>/<teto> reset=<ISO>"
+// "personal enabled=true day=<spent>/<cap> reset=<ISO> week=<spent>/<cap> reset=<ISO>"; "pessoal", "dia"
+// and "semana" are the Portuguese spellings of "personal", "day" and "week".
 fn spending_line(label: &str, line: &str) -> Vec<Value> {
     let mut found: Vec<Value> = Vec::new();
-    let Some(fields) = line.strip_prefix("pessoal enabled=true ") else {
+    let Some(fields) = SPENDING_PREFIXES
+        .iter()
+        .find_map(|prefix| line.strip_prefix(prefix))
+    else {
         return found;
     };
     let mut takes_reset = false;
@@ -113,8 +121,8 @@ fn spending_line(label: &str, line: &str) -> Vec<Value> {
             continue;
         }
         let name = match key {
-            "dia" => "personal, day",
-            "semana" => "personal, week",
+            "day" | "dia" => "personal, day",
+            "week" | "semana" => "personal, week",
             _ => continue,
         };
         let number = |text: &str| text.parse::<f64>().ok().filter(|number| number.is_finite());
@@ -218,5 +226,93 @@ impl Usage {
         }
         drop(cache);
         limits
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{parse, reset_of};
+
+    const ENGLISH: &str = "Acme, 5h: remaining 40% reset=2026-11-30T10:00:00Z\n\
+        personal enabled=true day=2.5/10 reset=2026-11-30T00:00:00Z week=5/20 reset=2026-12-06T00:00:00Z\n";
+    const PORTUGUESE: &str = "Acme, 5h: restam 40% reset=2026-11-30T10:00:00Z\n\
+        pessoal enabled=true dia=2.5/10 reset=2026-11-30T00:00:00Z semana=5/20 reset=2026-12-06T00:00:00Z\n";
+
+    fn left(limit: &Value) -> f64 {
+        limit["leftPercent"].as_f64().unwrap_or(f64::NAN)
+    }
+
+    #[test]
+    fn english_and_portuguese_give_the_same_limits() {
+        let english = parse("Work", ENGLISH);
+        let portuguese = parse("Work", PORTUGUESE);
+        assert_eq!(english.len(), 3);
+        assert_eq!(english, portuguese);
+    }
+
+    #[test]
+    fn reads_remaining_and_spending_values() {
+        let found = parse("Work", ENGLISH);
+        let names: Vec<&str> = found
+            .iter()
+            .filter_map(|limit| limit["name"].as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Work, Acme, 5h",
+                "Work, personal, day",
+                "Work, personal, week"
+            ]
+        );
+        assert!((left(&found[0]) - 40.0).abs() < 1e-9);
+        assert!((left(&found[1]) - 75.0).abs() < 1e-9);
+        assert!((left(&found[2]) - 75.0).abs() < 1e-9);
+        assert_eq!(found[1]["resetsAt"], json!("2026-11-30T00:00:00Z"));
+        assert_eq!(found[2]["resetsAt"], json!("2026-12-06T00:00:00Z"));
+    }
+
+    #[test]
+    fn disabled_spending_is_ignored() {
+        let text = "personal enabled=false day=1/10 reset=2026-11-30T00:00:00Z\n";
+        assert_eq!(parse("Work", text).len(), 0);
+    }
+
+    #[test]
+    fn rejects_non_finite_and_zero_cap_values() {
+        assert_eq!(
+            parse("Work", "Acme: remaining NaN% reset=2026-11-30T00:00:00Z\n").len(),
+            0
+        );
+        let zero_cap = parse(
+            "Work",
+            "personal enabled=true day=1/0 reset=2026-11-30T00:00:00Z\n",
+        );
+        assert_eq!(zero_cap.len(), 0);
+    }
+
+    #[test]
+    fn clamps_overspent_to_zero_left() {
+        let found = parse(
+            "Work",
+            "personal enabled=true week=30/20 reset=2026-12-06T00:00:00Z\n",
+        );
+        assert_eq!(found.len(), 1);
+        assert!(left(&found[0]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn absent_reset_becomes_null() {
+        let found = parse("Work", "Acme: remaining 10% reset=undefined\n");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["resetsAt"], Value::Null);
+        assert_eq!(reset_of("null"), Value::Null);
+    }
+
+    #[test]
+    fn unrelated_lines_yield_nothing() {
+        assert_eq!(parse("Work", "hello\nremaining 40%\n").len(), 0);
     }
 }
