@@ -83,7 +83,11 @@ fn unit_text(host: &Host, launch: &Launch, exe: &str) -> Result<String> {
         writeln!(text, "Environment={pair}")?;
     }
     writeln!(text, "Environment=\"PATH={}\"", path_value(host))?;
-    text.push_str("Restart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n");
+    // The daemon may be the one that starts the tmux server; the default control-group kill would take
+    // every agent session down with a service restart.
+    text.push_str(
+        "KillMode=process\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n",
+    );
     Ok(text)
 }
 
