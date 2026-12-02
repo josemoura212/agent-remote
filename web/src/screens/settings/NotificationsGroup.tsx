@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { disablePush, enablePush, loadPush, PUSH_KINDS, saveMuted, testPush, type PushKind, type PushView } from '../../api/push';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { disablePush, enablePush, loadPush, PUSH_KINDS, saveMuted, saveShowText, testPush, type PushKind, type PushView } from '../../api/push';
 import { t } from '../../i18n';
 import { localeStore } from '../../i18n/locale';
 import { act } from '../../lib/act';
@@ -44,8 +44,17 @@ export function NotificationsGroup() {
   function choose(current: PushView, kind: PushKind, on: boolean) {
     const muted = on ? current.muted.filter(item => item !== kind) : [...current.muted, kind];
     setView({ ...current, muted });
+    // Undoes only this kind: restoring the whole earlier view would also erase a toggle tapped meanwhile.
     saveMuted(muted).catch(function revert(error: unknown) {
-      setView(current);
+      setView(latest => latest && { ...latest, muted: on ? [...latest.muted, kind] : latest.muted.filter(item => item !== kind) });
+      notify(error instanceof Error ? error.message : String(error), 'error');
+    });
+  }
+
+  function chooseText(current: PushView, on: boolean) {
+    setView({ ...current, showText: on });
+    saveShowText(on).catch(function revert(error: unknown) {
+      setView(latest => latest && { ...latest, showText: !on });
       notify(error instanceof Error ? error.message : String(error), 'error');
     });
   }
@@ -63,7 +72,12 @@ export function NotificationsGroup() {
       {view.on ? (
         <Group title={t('push.kinds')}>
           {PUSH_KINDS.map(kind => (
-            <Toggle key={kind} label={t(`push.kind.${kind}`)} hint={t(`push.kindHint.${kind}`)} on={!view.muted.includes(kind)} onChange={on => choose(view, kind, on)} />
+            <Fragment key={kind}>
+              <Toggle label={t(`push.kind.${kind}`)} hint={t(`push.kindHint.${kind}`)} on={!view.muted.includes(kind)} onChange={on => choose(view, kind, on)} />
+              {kind === 'message' && !view.muted.includes('message') ? (
+                <Toggle label={t('push.showText')} hint={t('push.showTextHint')} on={view.showText} onChange={on => chooseText(view, on)} />
+              ) : null}
+            </Fragment>
           ))}
         </Group>
       ) : null}

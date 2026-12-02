@@ -46,7 +46,7 @@ pub fn random_token() -> Result<String> {
 }
 
 // The name is printed raw by "agent-remote devices": ESC, CR or bidi would erase or forge lines.
-fn is_terminal_control(letter: char) -> bool {
+pub(crate) fn is_terminal_control(letter: char) -> bool {
     letter.is_control()
         || matches!(
             letter,
@@ -172,6 +172,8 @@ impl Auth {
             .mode(0o600)
             .open(&temporary)?;
         handle.write_all(&serde_json::to_vec_pretty(devices)?)?;
+        // Without it a crash right after the rename can leave an empty devices file and a daemon that will not start.
+        handle.sync_all()?;
         fs::rename(&temporary, &self.file)?;
         Ok(())
     }

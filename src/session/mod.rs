@@ -158,6 +158,11 @@ impl Session {
         }))
     }
 
+    // A closed session keeps its pid in the map: the OS may hand that pid to a terminal claude.
+    fn is_open(&self) -> bool {
+        self.lock().status != status::CLOSED
+    }
+
     pub fn end(&self) {
         self.kill.notify_one();
     }
@@ -339,9 +344,18 @@ impl Sessions {
             .collect()
     }
 
+    /// The id and name of the app session whose claude process has this pid.
+    pub fn by_pid(&self, pid: u32) -> Option<(String, String)> {
+        self.lock()
+            .values()
+            .find(|session| session.pid == Some(pid) && session.is_open())
+            .map(|session| (session.id.clone(), session.name.clone()))
+    }
+
     pub fn pids(&self) -> Vec<u32> {
         self.lock()
             .values()
+            .filter(|session| session.is_open())
             .filter_map(|session| session.pid)
             .collect()
     }

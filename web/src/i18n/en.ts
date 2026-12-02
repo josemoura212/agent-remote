@@ -181,6 +181,10 @@ export const en = {
   'push.kindHint.stuck': 'A session makes no progress for 10 minutes',
   'push.kind.ended': 'Session ended',
   'push.kindHint.ended': 'A session is closed',
+  'push.kind.message': 'Message from the agent',
+  'push.kindHint.message': 'A session sends you a message with agent-remote notify',
+  'push.showText': 'Show the message on the Lock Screen',
+  'push.showTextHint': 'Session name and agent text appear in the notification. Off: only "Message from the agent"',
 
   'devices.revoke': 'Revoke',
   'devices.revokeConfirm': 'Revoke {name}, paired on {created}?',

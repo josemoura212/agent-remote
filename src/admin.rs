@@ -6,17 +6,24 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use std::collections::HashSet;
+
+use anyhow::{Context, Result, bail};
 use qrcode::QrCode;
 use qrcode::render::unicode::Dense1x2;
+use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::time::timeout;
 
+use crate::auth::is_terminal_control;
 use crate::http::App;
+use crate::push;
 
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
-const MAX_COMMAND_BYTES: u64 = 1024;
+const MAX_COMMAND_BYTES: u64 = 4096;
+const MAX_MESSAGE_CHARS: usize = 300;
+const MAX_TITLE_CHARS: usize = 60;
 const ACCEPT_RETRY: Duration = Duration::from_secs(1);
 const FAILED: &str = "error:";
 
@@ -37,6 +44,9 @@ fn reply(app: &App, command: &str) -> Result<String> {
             for device in app.auth.devices() {
                 writeln!(text, "{}  {}", device.id, device.name)?;
             }
+            if text.is_empty() {
+                text.push_str("no paired devices\n");
+            }
             Ok(text)
         }
         ("revoke", id) => Ok(if app.auth.revoke(id)? {
@@ -44,8 +54,114 @@ fn reply(app: &App, command: &str) -> Result<String> {
         } else {
             "not found\n".into()
         }),
-        _ => Ok("usage: pair | devices | revoke <id>\n".into()),
+        ("notify", request) => notify(app, request),
+        // An error, not usage text: a caller that sends a command this daemon lacks must not read it as done.
+        _ => bail!("Unknown command for this daemon: restart it after updating agent-remote"),
     }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct NotifyRequest {
+    text: String,
+    #[serde(default)]
+    session: Option<String>,
+    #[serde(default)]
+    pid: Option<u32>,
+}
+
+// Without a known session the notification still goes out, opening the session list. Only a session name the
+// owner chose becomes the title: a folder would put the repository name on the Lock Screen.
+fn sender_of(app: &App, request: &NotifyRequest) -> (String, String) {
+    if let Some((id, name)) = request.pid.and_then(|pid| app.sessions.by_pid(pid)) {
+        return (push::route_of(&id), name);
+    }
+    let terminal = request.session.as_deref().and_then(|id| {
+        app.terminals()
+            .into_iter()
+            .find(|entry| entry.session_id() == id)
+    });
+    terminal.map_or_else(
+        || ("/".to_owned(), String::new()),
+        |entry| {
+            let name = entry.name().map(str::to_owned).unwrap_or_default();
+            (push::route_of(entry.session_id()), name)
+        },
+    )
+}
+
+// The same characters the approval card escapes: invisible, reordering or blank-looking text could pass a forged
+// notice off as a system one.
+fn is_hidden(letter: char) -> bool {
+    is_terminal_control(letter)
+        || matches!(
+            letter,
+            '\u{00a0}'
+                | '\u{00ad}'
+                | '\u{034f}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{06dd}'
+                | '\u{070f}'
+                | '\u{115f}'..='\u{1160}'
+                | '\u{1680}'
+                | '\u{17b4}'..='\u{17b5}'
+                | '\u{180b}'..='\u{180f}'
+                | '\u{2000}'..='\u{200f}'
+                | '\u{202f}'
+                | '\u{205f}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3000}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff0}'..='\u{fffb}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0000}'..='\u{e0fff}'
+        )
+}
+
+fn notify(app: &App, request: &str) -> Result<String> {
+    let request: NotifyRequest = serde_json::from_str(request).context("invalid notify request")?;
+    let body: String = request
+        .text
+        .chars()
+        .filter(|letter| !is_hidden(*letter) || *letter == '\n')
+        .take(MAX_MESSAGE_CHARS)
+        .collect();
+    if body.trim().is_empty() {
+        bail!("The message is empty");
+    }
+    let (route, name) = sender_of(app, &request);
+    let title = name
+        .chars()
+        .filter(|letter| !is_hidden(*letter))
+        .take(MAX_TITLE_CHARS)
+        .collect();
+    let paired: HashSet<String> = app
+        .auth
+        .devices()
+        .into_iter()
+        .map(|device| device.id)
+        .collect();
+    let outcome = app.push.message(
+        &route,
+        &push::Text {
+            title,
+            body: body.trim().to_owned(),
+        },
+        &paired,
+    )?;
+    if outcome.queued == 0 && outcome.over_budget > 0 {
+        bail!("The hourly limit of messages was reached: try again later");
+    }
+    if outcome.queued == 0 {
+        bail!(
+            "No device receives messages: turn on notifications in the app, or unmute \"Message from the agent\""
+        );
+    }
+    // Queued, not delivered: the push service answers after this command returns.
+    Ok(format!("queued for {} device(s)\n", outcome.queued))
 }
 
 async fn serve(app: Arc<App>, stream: UnixStream) -> Result<()> {
@@ -109,8 +225,25 @@ fn qr(link: &str) -> Result<String> {
     Ok(painted)
 }
 
+/// Builds the `notify` command; inside a Claude Code session the variables name the sending session.
+pub fn notify_command(text: &str) -> Result<String> {
+    let request = NotifyRequest {
+        // Cut here: the daemon reads one bounded line, and a longer one would arrive as broken JSON.
+        text: text.chars().take(MAX_MESSAGE_CHARS).collect(),
+        session: std::env::var("CLAUDE_CODE_SESSION_ID").ok(),
+        pid: std::env::var("CLAUDE_PID")
+            .ok()
+            .and_then(|pid| pid.parse().ok()),
+    };
+    Ok(format!("notify {}", serde_json::to_string(&request)?))
+}
+
 pub fn call(path: &Path, command: &str) -> Result<()> {
     let answer = request(path, command)?;
+    // The daemon closes without a word when it times out or cannot read the line.
+    if answer.is_empty() {
+        anyhow::bail!("the daemon did not answer");
+    }
     if let Some(reason) = answer.strip_prefix(FAILED) {
         anyhow::bail!("{}", reason.trim());
     }

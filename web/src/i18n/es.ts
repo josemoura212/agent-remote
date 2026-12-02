@@ -183,6 +183,10 @@ export const es: Dictionary = {
   'push.kindHint.stuck': 'Una sesión pasa 10 minutos sin avanzar',
   'push.kind.ended': 'Sesión cerrada',
   'push.kindHint.ended': 'Se cierra una sesión',
+  'push.kind.message': 'Mensaje del agente',
+  'push.kindHint.message': 'Una sesión te envía un mensaje con agent-remote notify',
+  'push.showText': 'Mostrar el mensaje en la pantalla bloqueada',
+  'push.showTextHint': 'El nombre de la sesión y el texto del agente aparecen en el aviso. Apagado: solo "Mensaje del agente"',
 
   'devices.revoke': 'Revocar',
   'devices.revokeConfirm': '¿Revocar {name}, emparejado el {created}?',

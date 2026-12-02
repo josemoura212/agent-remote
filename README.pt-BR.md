@@ -173,6 +173,13 @@ Um aparelho que usou o app nos últimos segundos não é notificado, e rajadas s
 VAPID (`vapid.key`) e as assinaturas (`push.json`) ficam em `~/.config/agent-remote/` com modo `0600`. Revogar um
 aparelho, ou "desconectar este aparelho", apaga a assinatura dele.
 
+Uma sessão também pode te mandar um recado: peça ao agente para rodar `agent-remote notify "<texto>"` (por exemplo,
+"me avisa quando o build terminar"). O comando fala com o daemon pelo socket local, então só o seu usuário consegue
+enviar. Por padrão o aviso diz só "Mensagem do agente" e abre aquela sessão. O texto do agente e o nome da sessão só
+chegam à tela de bloqueio num aparelho em que você liga "Mostrar o recado na tela de bloqueio" nos Ajustes. O texto
+vai até 300 caracteres, sem caracteres de controle nem de direção de texto. Recados nunca são fundidos, mas contam
+num limite próprio de 10 por hora por aparelho, então nunca esgotam os outros avisos.
+
 ## Uso
 
 ### Comandos

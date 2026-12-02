@@ -173,6 +173,13 @@ whole request. A device that used the app in the last few seconds is not notifie
 VAPID signing key (`vapid.key`) and the subscriptions (`push.json`) live in `~/.config/agent-remote/` with mode
 `0600`. Revoking a device, or "disconnect this device", deletes its subscription.
 
+A session can also send you a message of its own: ask the agent to run `agent-remote notify "<text>"` (for example
+"notify me when the build finishes"). The command talks to the daemon through the local socket, so only your user can
+send one. By default the notification says only "Message from the agent" and opens that session. The agent's text
+and the session name reach the Lock Screen only on a device where you turn on "Show the message on the Lock Screen"
+in Settings. The text is capped at 300 characters and stripped of control and text-direction characters. Messages
+are never merged, and they have their own limit of 10 per hour per device, so they never use up the other notices.
+
 ## Usage
 
 ### Commands

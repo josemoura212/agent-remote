@@ -183,6 +183,10 @@ export const ptBR: Dictionary = {
   'push.kindHint.stuck': 'Uma sessão fica 10 minutos sem avançar',
   'push.kind.ended': 'Sessão encerrada',
   'push.kindHint.ended': 'Uma sessão é fechada',
+  'push.kind.message': 'Mensagem do agente',
+  'push.kindHint.message': 'Uma sessão manda um recado com agent-remote notify',
+  'push.showText': 'Mostrar o recado na tela de bloqueio',
+  'push.showTextHint': 'O nome da sessão e o texto do agente aparecem no aviso. Desligado: só "Mensagem do agente"',
 
   'devices.revoke': 'Revogar',
   'devices.revokeConfirm': 'Revogar {name}, pareado em {created}?',

@@ -55,7 +55,10 @@ only offers the always-ask and plan-only modes.
 - **Push is the first traffic to a third party.** It is off unless a device subscribes (and it needs HTTPS). The
   daemon then calls the push service of Apple, Google or Mozilla, and only those hosts over HTTPS: the endpoint comes
   from the browser, so any other host is refused. The payload is encrypted (RFC 8291) and fixed by kind, with no
-  session name, folder, command or agent text, but the vendor sees timing, size and the daemon-to-device link. The
+  session name, folder, command or agent text. The one exception is a message a session sends with
+  `agent-remote notify`, and only on a device that turned on "Show the message on the Lock Screen" (off by default):
+  then it carries the session name (up to 60 characters) and the agent's text (up to 300), stripped of control and
+  text-direction characters, and its size varies with that text. The vendor sees timing, size and the daemon-to-device link. The
   VAPID key and the subscriptions (capability URLs) are in `~/.config/agent-remote/` with mode `0600` and never in a
   log or an API response; a subscription belongs to one device and is deleted when it is revoked or the push service
   answers 404 or 410.

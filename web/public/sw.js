@@ -4,7 +4,7 @@ const TEXTS = {
     finished: ['Session finished', 'A session finished its work.'],
     ended: ['Session ended', 'A session was closed.'],
     stuck: ['Session stuck', 'A session stopped responding.'],
-    message: ['New message', 'A session has a new message.'],
+    message: ['Message from the agent', 'A session sent you a message.'],
     test: ['Test notification', 'Notifications are working.'],
   },
   'pt-BR': {
@@ -12,7 +12,7 @@ const TEXTS = {
     finished: ['Sessão concluída', 'Uma sessão terminou o trabalho.'],
     ended: ['Sessão encerrada', 'Uma sessão foi fechada.'],
     stuck: ['Sessão travada', 'Uma sessão parou de responder.'],
-    message: ['Nova mensagem', 'Uma sessão tem uma mensagem nova.'],
+    message: ['Mensagem do agente', 'Uma sessão mandou um recado.'],
     test: ['Notificação de teste', 'As notificações estão funcionando.'],
   },
   es: {
@@ -20,10 +20,14 @@ const TEXTS = {
     finished: ['Sesión terminada', 'Una sesión terminó su trabajo.'],
     ended: ['Sesión cerrada', 'Se cerró una sesión.'],
     stuck: ['Sesión bloqueada', 'Una sesión dejó de responder.'],
-    message: ['Mensaje nuevo', 'Una sesión tiene un mensaje nuevo.'],
+    message: ['Mensaje del agente', 'Una sesión te envió un mensaje.'],
     test: ['Notificación de prueba', 'Las notificaciones funcionan.'],
   },
 };
+
+function isText(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
 
 function readPayload(event) {
   try {
@@ -38,7 +42,10 @@ self.addEventListener('push', function onPush(event) {
   const payload = readPayload(event);
   const texts = Object.hasOwn(TEXTS, payload.lang) ? TEXTS[payload.lang] : TEXTS.en;
   const kind = Object.hasOwn(texts, payload.kind) ? payload.kind : 'message';
-  const [title, body] = texts[kind];
+  const [fallbackTitle, fallbackBody] = texts[kind];
+  const sent = kind === 'message';
+  const title = sent && isText(payload.title) ? payload.title.slice(0, 80) : fallbackTitle;
+  const body = sent && isText(payload.body) ? payload.body.slice(0, 300) : fallbackBody;
   const url = typeof payload.url === 'string' && payload.url.startsWith('/#/') ? payload.url : '/';
   event.waitUntil(
     self.registration.showNotification(title, { body, icon: '/icon-180.png', data: { url } }),

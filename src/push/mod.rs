@@ -37,6 +37,8 @@ const COOLDOWN: Duration = Duration::from_secs(30);
 const TEST_COOLDOWN: Duration = Duration::from_secs(10);
 const HOUR: Duration = Duration::from_hours(1);
 const HOUR_BUDGET: usize = 30;
+// Separate and smaller: a chatty or injected agent must never use up the budget of "waiting for you".
+const MESSAGE_BUDGET: usize = 10;
 const TTL: Duration = Duration::from_mins(10);
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 const TOPIC_CHARS: usize = 22;
@@ -48,6 +50,7 @@ pub enum Kind {
     Finished,
     Ended,
     Stuck,
+    Message,
     Test,
 }
 
@@ -58,6 +61,7 @@ impl Kind {
             Self::Finished => "finished",
             Self::Ended => "ended",
             Self::Stuck => "stuck",
+            Self::Message => "message",
             Self::Test => "test",
         }
     }
@@ -65,7 +69,7 @@ impl Kind {
     const fn urgency(self) -> &'static str {
         match self {
             Self::Waiting | Self::Stuck | Self::Test => "high",
-            Self::Finished | Self::Ended => "normal",
+            Self::Finished | Self::Ended | Self::Message => "normal",
         }
     }
 }
@@ -98,6 +102,8 @@ struct Subscription {
     lang: Lang,
     #[serde(default)]
     muted: Vec<Kind>,
+    #[serde(default)]
+    show_text: bool,
 }
 
 // The endpoint is a capability URL and the keys decrypt nothing but still identify the device: never printed.
@@ -131,6 +137,14 @@ struct State {
     seen: HashMap<String, Instant>,
     sent: HashMap<(String, Kind), Instant>,
     budget: HashMap<String, VecDeque<Instant>>,
+    message_budget: HashMap<String, VecDeque<Instant>>,
+}
+
+/// What became of an agent message: devices it was queued for, and devices skipped for the hourly limit.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MessageOutcome {
+    pub queued: usize,
+    pub over_budget: usize,
 }
 
 #[derive(Debug)]
@@ -153,12 +167,41 @@ pub enum TestRefusal {
     TooSoon,
 }
 
+// An unreadable file (truncated, or written by a newer version) must not keep the daemon down: push is optional.
 fn read_store(file: &Path) -> Result<HashMap<String, Subscription>> {
     match fs::read(file) {
-        Ok(bytes) => serde_json::from_slice(&bytes).context("push.json is corrupted"),
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(subscriptions) => Ok(subscriptions),
+            Err(error) => {
+                let aside = file.with_extension("json.bad");
+                tracing::warn!(%error, aside = %aside.display(), "push.json is unreadable: starting without subscriptions");
+                fs::rename(file, &aside)?;
+                Ok(HashMap::new())
+            }
+        },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(HashMap::new()),
         Err(error) => Err(error.into()),
     }
+}
+
+fn within_budget(
+    windows: &mut HashMap<String, VecDeque<Instant>>,
+    device: &str,
+    now: Instant,
+    limit: usize,
+) -> bool {
+    let sent = windows.entry(device.to_owned()).or_default();
+    while sent
+        .front()
+        .is_some_and(|first| now.duration_since(*first) >= HOUR)
+    {
+        sent.pop_front();
+    }
+    if sent.len() >= limit {
+        return false;
+    }
+    sent.push_back(now);
+    true
 }
 
 fn build_sender(dir: &Path) -> Result<Sender> {
@@ -173,30 +216,50 @@ fn build_sender(dir: &Path) -> Result<Sender> {
     Ok(Sender { vapid, client })
 }
 
+/// The text of a message an agent sends; the other kinds are worded by the service worker.
+#[derive(Debug, Clone)]
+pub struct Text {
+    pub title: String,
+    pub body: String,
+}
+
 impl Sender {
     async fn send(
         &self,
         subscription: &Subscription,
         kind: Kind,
         url: &str,
-        topic: &str,
+        text: Option<&Text>,
     ) -> Result<StatusCode> {
         let uri = endpoint::validated(&subscription.endpoint).context("endpoint not allowed")?;
         let audience = format!("https://{}", uri.host().context("endpoint has no host")?);
         let (public, auth) = subscription.keys()?;
-        let payload =
-            json!({ "kind": kind.as_str(), "lang": subscription.lang.as_str(), "url": url });
+        let payload = text.map_or_else(
+            || json!({ "kind": kind.as_str(), "lang": subscription.lang.as_str(), "url": url }),
+            |text| {
+                json!({
+                    "kind": kind.as_str(),
+                    "lang": subscription.lang.as_str(),
+                    "url": url,
+                    "title": text.title,
+                    "body": text.body,
+                })
+            },
+        );
         let body = ece::encrypt(payload.to_string().as_bytes(), &public, &auth)?;
-        let request = Request::builder()
+        let mut request = Request::builder()
             .method(Method::POST)
             .uri(uri)
             .header("ttl", TTL.as_secs())
             .header(header::CONTENT_ENCODING, "aes128gcm")
             .header(header::CONTENT_TYPE, "application/octet-stream")
             .header(header::AUTHORIZATION, self.vapid.authorization(&audience))
-            .header("urgency", kind.urgency())
-            .header("topic", topic)
-            .body(Full::new(Bytes::from(body)))?;
+            .header("urgency", kind.urgency());
+        // A topic replaces an undelivered notification with the same one: two messages must both arrive.
+        if kind != Kind::Message {
+            request = request.header("topic", topic_of(url, kind));
+        }
+        let request = request.body(Full::new(Bytes::from(body)))?;
         let response = tokio::time::timeout(SEND_TIMEOUT, self.client.request(request))
             .await
             .context("the push service did not answer in time")?
@@ -205,12 +268,12 @@ impl Sender {
     }
 }
 
-fn topic_of(session: &str, kind: Kind) -> String {
-    let digest = URL_SAFE_NO_PAD.encode(Sha256::digest(format!("{session}:{}", kind.as_str())));
+fn topic_of(url: &str, kind: Kind) -> String {
+    let digest = URL_SAFE_NO_PAD.encode(Sha256::digest(format!("{url}:{}", kind.as_str())));
     digest.chars().take(TOPIC_CHARS).collect()
 }
 
-fn route_of(session: &str) -> String {
+pub fn route_of(session: &str) -> String {
     if is_plain_name(session) {
         format!("/#/s/{session}")
     } else {
@@ -282,19 +345,21 @@ impl Push {
             auth: auth.to_owned(),
             lang,
             muted: Vec::new(),
+            show_text: false,
         };
         subscription.keys()?;
         let mut state = self.lock();
-        // The page re-sends its subscription on every visit: the kinds chosen before must survive it.
-        let muted = state
+        // The page re-sends its subscription on every visit: the choices made before must survive it.
+        let (muted, show_text) = state
             .subscriptions
             .get(device)
-            .map(|current| current.muted.clone())
+            .map(|current| (current.muted.clone(), current.show_text))
             .unwrap_or_default();
         state.subscriptions.insert(
             device.to_owned(),
             Subscription {
                 muted,
+                show_text,
                 ..subscription
             },
         );
@@ -310,23 +375,45 @@ impl Push {
     }
 
     pub fn set_muted(&self, device: &str, muted: &[Kind]) -> Result<()> {
-        let mut state = self.lock();
-        let Some(subscription) = state.subscriptions.get_mut(device) else {
-            bail!("This device is not subscribed");
-        };
         let mut kinds: Vec<Kind> = Vec::new();
         for kind in muted {
             if *kind != Kind::Test && !kinds.contains(kind) {
                 kinds.push(*kind);
             }
         }
-        subscription.muted = kinds;
-        self.save(&state.subscriptions)
+        self.change(device, |subscription| subscription.muted = kinds)
+    }
+
+    // Saved before it takes effect: if the file cannot be written, the app shows the old value and the daemon
+    // must keep acting on it too.
+    fn change(&self, device: &str, edit: impl FnOnce(&mut Subscription)) -> Result<()> {
+        let mut state = self.lock();
+        let mut next = state.subscriptions.clone();
+        let Some(subscription) = next.get_mut(device) else {
+            bail!("This device is not subscribed");
+        };
+        edit(subscription);
+        self.save(&next)?;
+        state.subscriptions = next;
+        drop(state);
+        Ok(())
+    }
+
+    pub fn shows_text(&self, device: &str) -> bool {
+        self.lock()
+            .subscriptions
+            .get(device)
+            .is_some_and(|subscription| subscription.show_text)
+    }
+
+    pub fn set_show_text(&self, device: &str, show: bool) -> Result<()> {
+        self.change(device, |subscription| subscription.show_text = show)
     }
 
     pub fn unsubscribe(&self, device: &str) -> Result<()> {
         let mut state = self.lock();
         state.budget.remove(device);
+        state.message_budget.remove(device);
         let removed = state.subscriptions.remove(device).is_some();
         let result = if removed {
             self.save(&state.subscriptions)
@@ -345,6 +432,9 @@ impl Push {
             .retain(|device, _| paired.contains(device));
         state.seen.retain(|device, _| paired.contains(device));
         state.budget.retain(|device, _| paired.contains(device));
+        state
+            .message_budget
+            .retain(|device, _| paired.contains(device));
         if state.subscriptions.len() != before
             && let Err(error) = self.save(&state.subscriptions)
         {
@@ -377,7 +467,6 @@ impl Push {
         if state.sent.contains_key(&key) {
             return;
         }
-        state.sent.insert(key, now);
         let devices: Vec<String> = state
             .subscriptions
             .iter()
@@ -394,32 +483,60 @@ impl Push {
             .collect();
         let mut targets: Vec<(String, Subscription)> = Vec::new();
         for device in devices {
-            if !Self::within_budget(&mut state, &device, now) {
+            if !within_budget(&mut state.budget, &device, now, HOUR_BUDGET) {
                 continue;
             }
             if let Some(subscription) = state.subscriptions.get(&device).cloned() {
                 targets.push((device, subscription));
             }
         }
+        // Only a burst that reached someone is merged: one skipped because the app was open must not mute the next.
+        if !targets.is_empty() {
+            state.sent.insert(key, now);
+        }
         drop(state);
         for (device, subscription) in targets {
-            self.deliver(device, subscription, kind, session);
+            self.deliver(device, subscription, kind, &route_of(session), None);
         }
     }
 
-    fn within_budget(state: &mut State, device: &str, now: Instant) -> bool {
-        let sent = state.budget.entry(device.to_owned()).or_default();
-        while sent
-            .front()
-            .is_some_and(|first| now.duration_since(*first) >= HOUR)
-        {
-            sent.pop_front();
+    // Asked for explicitly by an agent: no burst merge and no "app is open" skip, only mute and the hourly budget.
+    pub fn message(
+        self: &Arc<Self>,
+        route: &str,
+        text: &Text,
+        paired: &HashSet<String>,
+    ) -> Result<MessageOutcome> {
+        if !self.is_available() {
+            bail!("Push is not available: the daemon needs HTTPS (RC_PUBLIC_ORIGIN)");
         }
-        if sent.len() >= HOUR_BUDGET {
-            return false;
+        let now = Instant::now();
+        let mut state = self.lock();
+        let devices: Vec<String> = state
+            .subscriptions
+            .iter()
+            .filter(|(device, subscription)| {
+                paired.contains(*device) && !subscription.muted.contains(&Kind::Message)
+            })
+            .map(|(device, _)| device.clone())
+            .collect();
+        let mut targets: Vec<(String, Subscription)> = Vec::new();
+        let mut outcome = MessageOutcome::default();
+        for device in devices {
+            if !within_budget(&mut state.message_budget, &device, now, MESSAGE_BUDGET) {
+                outcome.over_budget = outcome.over_budget.saturating_add(1);
+            } else if let Some(subscription) = state.subscriptions.get(&device).cloned() {
+                targets.push((device, subscription));
+            }
         }
-        sent.push_back(now);
-        true
+        drop(state);
+        outcome.queued = targets.len();
+        for (device, subscription) in targets {
+            // Agent text is untrusted and sits on the Lock Screen: only a device that opted in gets it.
+            let shown = subscription.show_text.then(|| text.clone());
+            self.deliver(device, subscription, Kind::Message, route, shown);
+        }
+        Ok(outcome)
     }
 
     pub fn test(self: &Arc<Self>, device: &str) -> Result<(), TestRefusal> {
@@ -441,7 +558,7 @@ impl Push {
         }
         state.sent.insert(key, now);
         drop(state);
-        self.deliver(device.to_owned(), subscription, Kind::Test, "");
+        self.deliver(device.to_owned(), subscription, Kind::Test, "/", None);
         Ok(())
     }
 
@@ -450,16 +567,16 @@ impl Push {
         device: String,
         subscription: Subscription,
         kind: Kind,
-        session: &str,
+        url: &str,
+        text: Option<Text>,
     ) {
         let Some(sender) = self.sender.clone() else {
             return;
         };
         let push = Arc::clone(self);
-        let url = route_of(session);
-        let topic = topic_of(session, kind);
+        let url = url.to_owned();
         tokio::spawn(async move {
-            match sender.send(&subscription, kind, &url, &topic).await {
+            match sender.send(&subscription, kind, &url, text.as_ref()).await {
                 Ok(status) if status.is_success() => {}
                 Ok(StatusCode::NOT_FOUND | StatusCode::GONE) => {
                     push.forget_if_unchanged(&device, &subscription.endpoint);
@@ -479,6 +596,8 @@ impl Push {
             .mode(0o600)
             .open(&temporary)?;
         handle.write_all(&serde_json::to_vec_pretty(subscriptions)?)?;
+        // Without it a crash right after the rename can leave an empty push.json.
+        handle.sync_all()?;
         fs::rename(&temporary, &self.file)?;
         Ok(())
     }

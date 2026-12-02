@@ -4,14 +4,15 @@ import { api } from './client';
 
 export type PushBlock = 'insecure' | 'iosHome' | 'unsupported' | 'denied' | 'serverOff';
 
-export type PushKind = 'waiting' | 'finished' | 'ended' | 'stuck';
+export type PushKind = 'waiting' | 'finished' | 'ended' | 'stuck' | 'message';
 
-export const PUSH_KINDS: PushKind[] = ['waiting', 'finished', 'stuck', 'ended'];
+export const PUSH_KINDS: PushKind[] = ['waiting', 'message', 'finished', 'stuck', 'ended'];
 
 export interface PushView {
   block: PushBlock | null;
   on: boolean;
   muted: PushKind[];
+  showText: boolean;
 }
 
 interface PushStatus {
@@ -20,6 +21,7 @@ interface PushStatus {
   subscribed: boolean;
   enabled: boolean;
   muted?: PushKind[];
+  showText?: boolean;
 }
 
 interface NavigatorStandalone extends Navigator {
@@ -78,14 +80,14 @@ async function subscribeTo(publicKey: string) {
 // Re-sends the subscription so the server always has the current key, endpoint and language.
 export async function loadPush(): Promise<PushView> {
   const block = clientBlock();
-  if (block) return { block, on: false, muted: [] };
+  if (block) return { block, on: false, muted: [], showText: false };
   const status = await api<PushStatus>('/api/push');
-  if (!status.available || !status.publicKey) return { block: 'serverOff', on: false, muted: [] };
-  if (Notification.permission !== 'granted') return { block: null, on: false, muted: [] };
+  if (!status.available || !status.publicKey) return { block: 'serverOff', on: false, muted: [], showText: false };
+  if (Notification.permission !== 'granted') return { block: null, on: false, muted: [], showText: false };
   const { pushManager } = await registration();
-  if ((await pushManager.getSubscription()) === null) return { block: null, on: false, muted: [] };
+  if ((await pushManager.getSubscription()) === null) return { block: null, on: false, muted: [], showText: false };
   await publish(await subscribeTo(status.publicKey));
-  return { block: null, on: true, muted: status.muted ?? [] };
+  return { block: null, on: true, muted: status.muted ?? [], showText: status.showText ?? false };
 }
 
 // Runs inside the click: the permission prompt only appears after a user gesture.
@@ -111,4 +113,8 @@ export async function testPush() {
 
 export async function saveMuted(muted: PushKind[]) {
   await api('/api/push/kinds', 'PUT', { muted });
+}
+
+export async function saveShowText(show: boolean) {
+  await api('/api/push/text', 'PUT', { show });
 }

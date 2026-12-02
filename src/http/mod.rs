@@ -32,7 +32,7 @@ use devices::{devices, disconnect, pair, revoke};
 use guard::{MAX_BODY_BYTES, UPLOAD_PATH, require_device, same_origin, timed_body};
 use messages::{message, upload};
 use panes::{open_pane, pane_close, pane_input, pane_key, pane_screen};
-use push::{push_kinds, push_status, push_subscribe, push_test, push_unsubscribe};
+use push::{push_kinds, push_status, push_subscribe, push_test, push_text, push_unsubscribe};
 use sessions::{
     create, current_settings, end, interrupt, list, meta, permission, profiles, settings,
     take_over, usage,
@@ -139,6 +139,7 @@ pub fn router(app: Arc<App>) -> Router {
             put(push_subscribe).delete(push_unsubscribe),
         )
         .route("/api/push/kinds", put(push_kinds))
+        .route("/api/push/text", put(push_text))
         .route("/api/push/test", post(push_test))
         .route("/api/devices", get(devices))
         .route("/api/devices/{id}", delete(revoke))

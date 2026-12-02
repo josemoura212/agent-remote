@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use agent_remote::config::Config;
 use agent_remote::http::App;
-use agent_remote::{admin, config, http, push, server, setup, tmux};
+use agent_remote::{admin, config, http, launcher, push, server, setup, tmux};
 use anyhow::{Context, Result, bail};
 use tokio::net::TcpListener;
 
@@ -12,6 +12,7 @@ agent-remote init [name] open here a tmux session visible in the app (i)
 agent-remote pair        create a pairing link (p)
 agent-remote devices     list paired devices (d)
 agent-remote revoke <id> revoke a device (r)
+agent-remote notify <message>  send a push notification to your devices (n)
 agent-remote setup       check what is missing, offer to install it, then start (--check only reports)
 agent-remote help        show this help
 ";
@@ -23,6 +24,7 @@ async fn daemon() -> Result<()> {
         .await
         .with_context(|| format!("could not bind {}", config.address))?;
     let socket = admin::bind(&config::admin_socket()?)?;
+    launcher::sweep();
     tracing::info!(address = %config.address, "agent-remote is up");
     let behind_proxy = config.public.is_some();
     let app = Arc::new(App::new(config)?);
@@ -59,6 +61,13 @@ fn main() -> Result<()> {
         Some("revoke" | "r") => {
             let id = words.next().context("usage: agent-remote revoke <id>")?;
             admin_command(&format!("revoke {id}"))
+        }
+        Some("notify" | "n") => {
+            let text = words.collect::<Vec<_>>().join(" ");
+            if text.trim().is_empty() {
+                bail!("usage: agent-remote notify <message>");
+            }
+            admin_command(&admin::notify_command(&text)?)
         }
         Some("setup") => setup::run(&words.collect::<Vec<_>>()),
         Some("help" | "-h" | "--help") => Ok(std::io::stdout().write_all(HELP.as_bytes())?),

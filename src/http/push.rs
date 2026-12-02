@@ -27,6 +27,11 @@ pub(super) struct KindsRequest {
     muted: Vec<Kind>,
 }
 
+#[derive(Debug, Deserialize)]
+pub(super) struct TextRequest {
+    show: bool,
+}
+
 pub(super) async fn push_status(
     State(app): Shared,
     Extension(DeviceId(device)): Extension<DeviceId>,
@@ -38,6 +43,7 @@ pub(super) async fn push_status(
         "subscribed": subscribed,
         "enabled": subscribed,
         "muted": app.push.muted(&device),
+        "showText": app.push.shows_text(&device),
     }))
 }
 
@@ -62,6 +68,15 @@ pub(super) async fn push_kinds(
     Json(body): Json<KindsRequest>,
 ) -> Result<StatusCode, Failure> {
     app.push.set_muted(&device, &body.muted)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn push_text(
+    State(app): Shared,
+    Extension(DeviceId(device)): Extension<DeviceId>,
+    Json(body): Json<TextRequest>,
+) -> Result<StatusCode, Failure> {
+    app.push.set_show_text(&device, body.show)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
