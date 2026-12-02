@@ -11,10 +11,10 @@ interface KnownView {
 
 const openRequests = new Set<string>();
 
-const TARGET_KEYS = ['command', 'file_path', 'url'];
+const TARGET_KEYS = ['command', 'file_path', 'notebook_path', 'url'];
 
 // In formatted JSON each string sits on a single line: the field's whole line stands for its value.
-const TARGET_LINE = /^\s*"(?:command|file_path|url)": /;
+const TARGET_LINE = /^\s*"(?:command|file_path|notebook_path|url)": /;
 
 const CODE = 'm-0 rounded-12 bg-ask-code px-3.5 py-3 font-mono text-13 leading-5 font-medium wrap-anywhere whitespace-pre-wrap';
 
@@ -82,7 +82,7 @@ function knownView(name: string, args: Record<string, unknown>): KnownView | nul
       keys: ['notebook_path', 'new_source'],
       nodes: (
         <>
-          <Path value={args.notebook_path} />
+          <Path value={visibleTarget(args.notebook_path ?? '')} />
           <CodeView text={args.new_source || t('approval.empty')} />
         </>
       ),

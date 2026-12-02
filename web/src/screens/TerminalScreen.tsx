@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { pollFailed } from '../api/link';
 import { currentView, isCurrent } from '../app/navigation';
 import { startPolling } from '../app/polling';
+import { visibleScreen } from '../approvals/visible';
 import { replaceRoute } from '../app/route';
 import { Screen } from '../components/Screen';
 import { INPUT, TEXT_DANGER } from '../components/ui';
@@ -29,8 +30,10 @@ export function TerminalScreen({ pane, view }: { pane: number; view: number }) {
       delay: 1000,
       async work(isAlive) {
         try {
-          const { text } = await api<{ text: string }>(`${path}/screen`);
+          const { text: raw } = await api<{ text: string }>(`${path}/screen`);
           if (!isAlive()) return;
+          // Requests of terminal sessions are approved from this screen: bidi would reorder the command shown.
+          const text = visibleScreen(raw);
           const node = output.current!;
           if (node.textContent !== text) {
             const atBottom = nearBottom(200);

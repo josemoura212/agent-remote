@@ -19,13 +19,14 @@ export const register: Register = on => {
   let isPolling = false;
   let turnId: string | undefined;
 
+  // Subagent turns fire these too: tracking them would leave interrupt pointing at no turn at all.
   on('turn.start', ($, e, next) => {
-    turnId = e.turnId;
+    if (e.agentId === undefined) turnId = e.turnId;
     return next(e);
   });
 
   on('turn.complete', ($, e, next) => {
-    turnId = undefined;
+    if (e.agentId === undefined) turnId = undefined;
     return next(e);
   });
 

@@ -11,8 +11,16 @@ function escapeChar(char: string) {
   return `\\u{${char.codePointAt(0)!.toString(16)}}`;
 }
 
+// Format and control characters only (bidi, zero-width): the Claude TUI draws with no-break spaces and emoji
+// selectors, and escaping those would bury the screen in \u{a0}.
+const SCREEN_CHARS = /(?![\n\t])[\p{Cc}\p{Cf}]/gu;
+
 export function visible(text: unknown) {
   return String(text).replace(HIDDEN_CHARS, escapeChar);
+}
+
+export function visibleScreen(text: string) {
+  return text.replace(SCREEN_CHARS, escapeChar);
 }
 
 // Only for what the computer will run or open: in running text other alphabets are legitimate.

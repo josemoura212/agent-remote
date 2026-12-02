@@ -36,6 +36,11 @@ const EXACT: Record<string, Translation> = {
   'Mode not allowed: use default or plan': ['Modo não permitido: use default ou plan', 'Modo no permitido: usa default o plan'],
   'Nothing to change': ['Nada para mudar', 'Nada que cambiar'],
   'This device is not subscribed': ['Este aparelho não está com notificações ligadas', 'Este dispositivo no tiene las notificaciones activadas'],
+  'Wait a few seconds between tests': ['Espere alguns segundos entre um teste e outro', 'Espera unos segundos entre pruebas'],
+  'Push is not available': ['As notificações não estão disponíveis neste computador', 'Las notificaciones no están disponibles en este ordenador'],
+  'Push endpoint not allowed': ['Serviço de notificação não permitido', 'Servicio de notificaciones no permitido'],
+  'invalid p256dh key': ['Chave de notificação inválida', 'Clave de notificación no válida'],
+  'invalid auth secret': ['Segredo de notificação inválido', 'Secreto de notificación no válido'],
   'Session not found': ['Sessão não encontrada', 'Sesión no encontrada'],
   'Session ended': ['Sessão encerrada', 'Sesión terminada'],
   'Invalid session': ['Sessão inválida', 'Sesión no válida'],
@@ -64,7 +69,7 @@ const EXACT: Record<string, Translation> = {
   'could not run tmux': ['Não foi possível rodar o tmux', 'No se pudo ejecutar tmux'],
   'tmux rejected the text': ['O tmux recusou o texto', 'tmux rechazó el texto'],
   'tmux returned no pane': ['O tmux não devolveu um painel', 'tmux no devolvió un panel'],
-  'tmux sem stdin': ['O tmux está sem entrada (stdin)', 'tmux no tiene entrada (stdin)'],
+  'tmux has no stdin': ['O tmux está sem entrada (stdin)', 'tmux no tiene entrada (stdin)'],
   'XDG_RUNTIME_DIR is not set': ['XDG_RUNTIME_DIR não está definida', 'XDG_RUNTIME_DIR no está definida'],
   'could not read the session environment': ['Não foi possível ler o ambiente da sessão', 'No se pudo leer el entorno de la sesión'],
   'could not read the session arguments': ['Não foi possível ler os argumentos da sessão', 'No se pudieron leer los argumentos de la sesión'],
@@ -102,7 +107,7 @@ const PATTERNS: [RegExp, ...Translation][] = [
 ];
 
 // The daemon chains errors as "context: cause".
-const CONTEXTS = ['could not run tmux', 'image unavailable', 'could not read profiles.json', 'invalid profiles.json', 'Folder does not exist', 'could not start claude', 'could not run kill', 'could not read the session environment', 'could not read the session arguments', 'The session folder no longer exists', 'could not generate a random number', 'no randomness', 'Invalid session', 'Profile has no command', 'XDG_RUNTIME_DIR is not set'];
+const CONTEXTS = ['could not run tmux', 'image unavailable', 'could not read profiles.json', 'invalid profiles.json', 'Folder does not exist', 'could not start claude', 'could not run kill', 'could not read the session environment', 'could not read the session arguments', 'The session folder no longer exists', 'could not generate a random number', 'no randomness', 'Invalid session', 'Profile has no command', 'XDG_RUNTIME_DIR is not set', 'Session ended', 'tmux has no stdin'];
 
 const LIMIT_NAMES: Record<string, Translation> = {
   'Claude, 5 hours': ['Claude, 5 horas', 'Claude, 5 horas'],

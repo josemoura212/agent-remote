@@ -72,7 +72,8 @@ impl Pane {
 
 fn tmux() -> Command {
     let mut command = Command::new("tmux");
-    command.args(["-L", socket()]);
+    // Without a UTF-8 locale (launchd, ssh into macOS) tmux turns the tab separators of list-panes into "_".
+    command.args(["-u", "-L", socket()]);
     // The first command creates the server, and every pane would inherit this environment.
     for (name, _) in std::env::vars_os() {
         let text = name.to_string_lossy();
@@ -202,7 +203,10 @@ pub async fn type_text(number: u32, text: &str, as_paste: bool) -> Result<()> {
 }
 
 async fn paste(number: u32, text: &str) -> Result<()> {
-    let buffer = format!("rc-{number}");
+    // One buffer per send: a shared name lets two sends to the same pane swap their texts.
+    let mut suffix = random_token()?;
+    suffix.retain(|letter| letter.is_ascii_alphanumeric());
+    let buffer = format!("rc-{number}-{suffix}");
     let mut child = tmux()
         .args(["load-buffer", "-b", &buffer, "-"])
         .stdin(Stdio::piped())
@@ -280,6 +284,7 @@ pub(crate) async fn spawn_pane(cwd: &Path, name: &str, command: &[String]) -> Re
         arguments.extend(command.iter().map(String::as_str));
     }
     let created = run(&arguments).await?;
+    run(&["set-option", "-g", "detach-on-destroy", "on"]).await?;
     pane_number(created.trim()).context("tmux returned no pane")
 }
 
@@ -309,8 +314,22 @@ pub fn attach(name: Option<&str>) -> Result<()> {
         std::io::stdout(),
         "ok: session {name} is visible in the app. Start Claude inside it."
     )?;
+    // Omarchy's tmux.conf sets detach-on-destroy off: exiting one session moved its terminal into
+    // another, so the next exit there killed that session too, until all were gone.
     let error = std::process::Command::new("tmux")
-        .args(["-L", socket(), "new-session", "-A", "-s", &name])
+        .args([
+            "-L",
+            socket(),
+            "new-session",
+            "-A",
+            "-s",
+            &name,
+            ";",
+            "set-option",
+            "-g",
+            "detach-on-destroy",
+            "on",
+        ])
         .exec();
     Err(error).context("could not open tmux")
 }

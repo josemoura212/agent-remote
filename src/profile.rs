@@ -95,6 +95,31 @@ fn is_name(text: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+fn glob_matches(pattern: &str, name: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let Some(first) = parts.next() else {
+        return pattern == name;
+    };
+    let Some(mut rest) = name.strip_prefix(first) else {
+        return false;
+    };
+    let middle: Vec<&str> = parts.collect();
+    let Some((last, inner)) = middle.split_last() else {
+        return rest.is_empty();
+    };
+    for part in inner {
+        match rest.find(part) {
+            Some(at) => {
+                rest = rest
+                    .get(at.saturating_add(part.len())..)
+                    .unwrap_or_default();
+            }
+            None => return false,
+        }
+    }
+    rest.ends_with(last)
+}
+
 fn is_pattern(text: &str) -> bool {
     !text.is_empty()
         && text
@@ -228,12 +253,9 @@ impl Profile {
         self.folders.is_empty() || self.folders.iter().any(|folder| cwd.starts_with(folder))
     }
 
+    // The same glob the panes get from the shell `case`: a "*_TOKEN" pattern must strip it from app sessions too.
     pub fn is_unset(&self, name: &str) -> bool {
-        self.unset.iter().any(|pattern| {
-            pattern
-                .strip_suffix('*')
-                .map_or_else(|| pattern == name, |prefix| name.starts_with(prefix))
-        })
+        self.unset.iter().any(|pattern| glob_matches(pattern, name))
     }
 
     pub fn matches_host(&self, host: &str) -> bool {
