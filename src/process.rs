@@ -42,7 +42,7 @@ mod imp {
 
     // Claude Code records procStart as `ps -o lstart=` in UTC; days below 10 are space-padded.
     pub(super) fn start_if_alive(pid: u32) -> Option<String> {
-        let output = Command::new("ps")
+        let output = Command::new("/bin/ps")
             .args(["-o", "stat=,lstart=", "-p", &pid.to_string()])
             .env("TZ", "UTC")
             .env("LC_ALL", "C")

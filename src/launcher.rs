@@ -12,8 +12,7 @@ use crate::tmux::spawn_pane;
 
 // The env file is removed as soon as it is read; the rest of the timeout covers a `sh` that never ran.
 const LAUNCHER_GRACE: Duration = Duration::from_secs(30);
-const LAUNCH: &str =
-    r#". "$1"; rm -f -- "$1"; shift; if [ "$#" -eq 0 ]; then exec "${SHELL:-sh}"; fi; exec "$@""#;
+const LAUNCH: &str = r#". "$1" || exit 1; rm -f -- "$1"; shift; if [ "$#" -eq 0 ]; then exec "${SHELL:-sh}"; fi; exec "$@""#;
 
 fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
