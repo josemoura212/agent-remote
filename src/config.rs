@@ -134,7 +134,21 @@ fn create_config_dir(home: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn admin_socket() -> Result<PathBuf> {
+#[cfg(target_os = "linux")]
+pub fn runtime_dir() -> Result<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
-    Ok(PathBuf::from(runtime).join("agent-remote.sock"))
+    Ok(PathBuf::from(runtime))
+}
+
+// macOS has no per-user runtime dir, and $TMPDIR differs between ssh, tmux and launchd: the daemon and
+// the CLI would look for the socket in different places.
+#[cfg(not(target_os = "linux"))]
+pub fn runtime_dir() -> Result<PathBuf> {
+    let home = home_dir()?;
+    create_config_dir(&home)?;
+    Ok(config_dir(&home))
+}
+
+pub fn admin_socket() -> Result<PathBuf> {
+    Ok(runtime_dir()?.join("agent-remote.sock"))
 }

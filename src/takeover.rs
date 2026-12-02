@@ -100,16 +100,9 @@ fn kept_arguments(arguments: &[String]) -> Result<Vec<String>> {
 }
 
 fn original_arguments(pid: u32) -> Result<Vec<String>> {
-    let raw = std::fs::read(format!("/proc/{pid}/cmdline"))
-        .context("could not read the session arguments")?;
-    let mut parts = raw
-        .split(|byte| *byte == 0)
-        .map(|part| String::from_utf8_lossy(part).into_owned())
-        .collect::<Vec<_>>();
-    if parts.last().is_some_and(String::is_empty) {
-        parts.pop();
-    }
-    let mut parts = parts.into_iter();
+    let mut parts = crate::process::arguments(pid)
+        .context("could not read the session arguments")?
+        .into_iter();
     let program = parts.next().context("session has no command line")?;
     // npm install: node's first argument is claude itself.
     if Path::new(&program)

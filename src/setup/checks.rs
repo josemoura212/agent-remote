@@ -179,10 +179,8 @@ pub(crate) fn tailscale_connected(host: &Host) -> Checked {
 }
 
 pub(crate) fn runtime_dir() -> Checked {
-    match std::env::var_os("XDG_RUNTIME_DIR") {
-        Some(dir) if Path::new(&dir).is_dir() => {
-            Checked::Ready(Path::new(&dir).display().to_string())
-        }
+    match crate::config::runtime_dir() {
+        Ok(dir) if dir.is_dir() => Checked::Ready(dir.display().to_string()),
         _ => Checked::missing(
             "XDG_RUNTIME_DIR is not set",
             "The daemon keeps its local socket there. Log in through a regular session (a desktop login,\nor ssh with systemd-logind) so it is set, or export it in this shell:\n  export XDG_RUNTIME_DIR=/run/user/$(id -u)",

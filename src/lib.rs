@@ -8,6 +8,7 @@ pub mod events;
 pub mod http;
 pub mod launcher;
 mod names;
+mod process;
 pub mod profile;
 pub mod push;
 mod queue;

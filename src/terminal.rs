@@ -11,6 +11,7 @@ use tokio::sync::mpsc;
 use crate::bridge;
 use crate::events::normalize;
 use crate::names::is_plain_name;
+use crate::process;
 use crate::profile::{self, DEFAULT_ID, Profile};
 use crate::queue::{self, Queue};
 use crate::status;
@@ -41,27 +42,15 @@ pub struct Registry {
 }
 
 fn is_alive(entry: &Registry) -> bool {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{}/stat", entry.pid)) else {
-        return false;
-    };
-    // The process name may contain spaces: fields are only reliable after the last ")".
-    let Some((_, rest)) = stat.rsplit_once(')') else {
-        return false;
-    };
-    // A zombie has already exited: only the parent still has to reap it.
-    if rest.split_whitespace().next() == Some("Z") {
-        return false;
-    }
-    let process_start = rest.split_whitespace().nth(19);
     // An entry without procStart cannot prove the pid is the same process: treated as dead.
-    entry
-        .proc_start
-        .as_deref()
-        .is_some_and(|registered| process_start == Some(registered))
+    let Some(registered) = entry.proc_start.as_deref() else {
+        return false;
+    };
+    process::start_if_alive(entry.pid).is_some_and(|start| process::same_start(registered, &start))
 }
 
 fn read_environ(pid: u32) -> std::io::Result<Vec<u8>> {
-    std::fs::read(format!("/proc/{pid}/environ"))
+    process::environ(pid)
 }
 
 fn env_value<'a>(environ: &'a [u8], name: &str) -> Option<&'a [u8]> {

@@ -4,7 +4,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use crate::auth::random_token;
 use crate::profile::Profile;
@@ -21,9 +21,25 @@ fn shell_quote(value: &str) -> String {
 
 // The profile environment goes through a 0600 file in the runtime dir, read and deleted by the pane itself:
 // on the tmux command line (visible in /proc) or in the tmux server environment any process could see it.
+fn launch_dir() -> Result<PathBuf> {
+    Ok(crate::config::runtime_dir()?.join("agent-remote-launch"))
+}
+
+/// Deletes profile files a previous daemon left behind (it died inside the grace period): on macOS the runtime dir
+/// is in the home folder and survives logout.
+pub fn sweep() {
+    let Ok(entries) = launch_dir().and_then(|dir| Ok(std::fs::read_dir(dir)?)) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        if let Err(error) = std::fs::remove_file(entry.path()) {
+            tracing::warn!(%error, "could not delete a leftover launch file");
+        }
+    }
+}
+
 fn write_launcher(profile: &Profile) -> Result<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
-    let dir = Path::new(&runtime).join("agent-remote-launch");
+    let dir = launch_dir()?;
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -73,7 +89,7 @@ impl Launch {
     }
 
     pub fn discard(self) {
-        // Best effort: the runtime dir is 0700 and disappears on logout.
+        // Best effort: the dir is 0700, and the next daemon start sweeps what is left.
         std::fs::remove_file(&self.file).ok();
     }
 

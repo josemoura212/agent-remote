@@ -82,3 +82,6 @@ arithmetic_side_effects = "deny"     # use checked_/saturating_/wrapping_ (or pr
 [lints.rustdoc]
 broken_intra_doc_links  = "deny"
 private_intra_doc_links = "warn"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
