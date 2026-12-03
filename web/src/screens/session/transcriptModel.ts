@@ -7,6 +7,7 @@ import { rich } from '../../markdown/rich';
 
 export interface ToolCall {
   id: string;
+  name: string;
   title: string;
   input: string;
   results: string[];
@@ -31,6 +32,7 @@ export interface MessageItem {
   key: number;
   role: string;
   body: ReactNode;
+  at?: number;
 }
 
 export interface NoteItem {
@@ -77,10 +79,19 @@ export function holdApprovals({ items }: Transcript) {
 
 function addCall(items: Item[], event: StreamEvent) {
   const title = `${event.name}${event.summary ? ` · ${event.summary}` : ''}`;
-  const call: ToolCall = { id: event.id, title, input: event.input, results: [], failed: false };
+  const call: ToolCall = { id: event.id, name: event.name, title, input: event.input, results: [], failed: false };
   const last = items.at(-1);
   if (last?.kind === 'tools') items[items.length - 1] = { ...last, calls: [...last.calls, call] };
   else items.push({ kind: 'tools', key: newKey(), calls: [call] });
+}
+
+// In a terminal session the question dialog only shows as a call that has no result yet.
+export function openQuestion({ items }: Transcript): { id: string; input: string } | null {
+  const last = items.at(-1);
+  if (last?.kind !== 'tools') return null;
+  const call = last.calls.at(-1);
+  if (call?.name !== 'AskUserQuestion' || call.results.length) return null;
+  return { id: call.id, input: call.input };
 }
 
 function addResult(items: Item[], event: StreamEvent) {
@@ -107,7 +118,14 @@ function itemOf(event: StreamEvent): Item {
     return { kind: 'approval', key: newKey(), request: { requestId, name, args, input }, heldUntil: Date.now() + TAP_GUARD_MS };
   }
   if (event.type === 'note') return { kind: 'note', key: newKey(), text: serverText(event.text) };
-  return { kind: 'message', key: newKey(), role: event.type, body: rich(shownText(event), event.type !== 'user' && event.type !== 'error') };
+  const at = event.at === undefined ? undefined : new Date(event.at).getTime();
+  return {
+    kind: 'message',
+    key: newKey(),
+    role: event.type,
+    body: rich(shownText(event), event.type !== 'user' && event.type !== 'error'),
+    at: Number.isNaN(at) ? undefined : at,
+  };
 }
 
 export function applyEvent(transcript: Transcript, event: StreamEvent) {

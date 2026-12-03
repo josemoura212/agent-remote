@@ -161,6 +161,112 @@ pub(super) async fn pane_key(
     Ok(StatusCode::OK)
 }
 
+const MAX_QUESTIONS: usize = 4;
+const MAX_OPTIONS: usize = 4;
+const MAX_OTHER: usize = 500;
+const DIGITS: [&str; MAX_OPTIONS + 1] = ["1", "2", "3", "4", "5"];
+
+#[derive(Debug, Deserialize)]
+pub(super) struct Answered {
+    question: String,
+    options: usize,
+    #[serde(default)]
+    multi: bool,
+    #[serde(default)]
+    chosen: Vec<usize>,
+    #[serde(default)]
+    other: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct Answers {
+    questions: Vec<Answered>,
+}
+
+fn bad(reason: &str) -> Failure {
+    Failure(StatusCode::BAD_REQUEST, reason.to_owned())
+}
+
+fn digit(index: usize) -> Result<&'static str, Failure> {
+    DIGITS
+        .get(index)
+        .copied()
+        .ok_or_else(|| bad("Too many options"))
+}
+
+// The keys Claude Code's question dialog takes, found by answering it in tmux.
+fn strokes_of(answers: &Answers) -> Result<Vec<tmux::Stroke>, Failure> {
+    use tmux::Stroke::{Key, Text};
+    let count = answers.questions.len();
+    if count == 0 || count > MAX_QUESTIONS {
+        return Err(bad("Wrong number of questions"));
+    }
+    let mut strokes = Vec::new();
+    for item in &answers.questions {
+        let other = item.other.trim();
+        refuse_control_characters(other)?;
+        if other.contains('\n') || other.chars().count() > MAX_OTHER {
+            return Err(bad("The other answer must be one short line"));
+        }
+        let mut chosen = item.chosen.clone();
+        chosen.sort_unstable();
+        chosen.dedup();
+        if item.options == 0
+            || item.options > MAX_OPTIONS
+            || chosen.iter().any(|index| *index >= item.options)
+            || (chosen.is_empty() && other.is_empty())
+        {
+            return Err(bad("Invalid answer"));
+        }
+        let other_row = digit(item.options)?;
+        if !item.multi {
+            match (chosen.as_slice(), other.is_empty()) {
+                ([index], true) => strokes.push(Key(digit(*index)?)),
+                ([], false) => {
+                    strokes.extend([Key(other_row), Text(other.to_owned()), Key("Enter")]);
+                }
+                _ => return Err(bad("Pick one answer")),
+            }
+            continue;
+        }
+        for index in &chosen {
+            strokes.push(Key(digit(*index)?));
+        }
+        if other.is_empty() {
+            strokes.push(Key("Right"));
+        } else {
+            // A digit only ticks the row; the cursor must sit on it for the text to land there.
+            strokes.push(Key(other_row));
+            strokes.extend((0..item.options).map(|_| Key("Down")));
+            strokes.extend([Text(other.to_owned()), Key("Tab"), Key("Enter")]);
+        }
+    }
+    if count > 1 || answers.questions.iter().any(|item| item.multi) {
+        strokes.push(Key("1"));
+    }
+    Ok(strokes)
+}
+
+pub(super) async fn pane_answers(
+    Path(number): Path<u32>,
+    Json(body): Json<Answers>,
+) -> Result<StatusCode, Failure> {
+    let number = reachable(number)?;
+    let strokes = strokes_of(&body)?;
+    let first = body
+        .questions
+        .first()
+        .map_or("", |item| item.question.as_str());
+    if !tmux::shows_question(&tmux::screen(number).await?, first) {
+        return Err(Failure(
+            StatusCode::CONFLICT,
+            "The question is no longer on screen".into(),
+        ));
+    }
+    tmux::strokes(number, &strokes).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
 pub(super) async fn pane_close(Path(number): Path<u32>) -> Result<StatusCode, Failure> {
     tmux::close(reachable(number)?).await?;
     Ok(StatusCode::OK)

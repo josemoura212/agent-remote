@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon';
 import { t } from '../../i18n';
 import { act } from '../../lib/act';
 import { draftKeyOf } from '../../lib/storage';
+import { addOutgoing, dropOutgoing, markSent } from '../session/outbox';
 import { SlashMenu } from './SlashMenu';
 import { Thumbs } from './Thumbs';
 import { useAttachments } from './useAttachments';
@@ -48,12 +49,18 @@ export function Composer({ sendPath, sessionId, getCommands, onStop, busy, chip,
     const sent = current.current;
     if (!text.trim() && !sent.length) return;
     setSending(true);
+    // A slash command never comes back as a message.
+    const outgoing = text.trim() && !text.trimStart().startsWith('/') ? addOutgoing(sessionId, text) : undefined;
     try {
       const uploaded: string[] = [];
       for (const image of sent) uploaded.push(await uploadImage(image.blob));
       await api(sendPath, 'POST', uploaded.length ? { text, images: uploaded } : { text });
+      if (outgoing) markSent(outgoing);
       remove(sent);
       clearSent(draftKey, text);
+    } catch (error) {
+      if (outgoing) dropOutgoing(outgoing);
+      throw error;
     } finally {
       setSending(false);
     }

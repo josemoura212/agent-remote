@@ -117,17 +117,34 @@ impl Session {
             json!(blocks)
         };
         self.write(json!({ "type": "user", "message": { "role": "user", "content": content } }))?;
-        self.log.push(json!({ "type": "user", "text": shown }));
+        self.log
+            .push(json!({ "type": "user", "text": shown, "at": now_ms() }));
         self.set_status(status::BUSY);
         Ok(())
     }
 
-    pub fn answer(&self, request_id: &str, allow: bool) -> Result<()> {
-        let input = self
+    pub fn answer(
+        &self,
+        request_id: &str,
+        allow: bool,
+        answers: Option<serde_json::Map<String, Value>>,
+    ) -> Result<()> {
+        if let Some(answers) = &answers
+            && !answers.values().all(Value::is_string)
+        {
+            bail!("Answers must be text");
+        }
+        let mut input = self
             .lock()
             .pending
             .remove(request_id)
             .context("Request already answered or unknown")?;
+        // Only a question carries answers: on any other tool they would rewrite what was approved.
+        if let (Some(answers), Some(fields)) = (answers, input.as_object_mut())
+            && fields.contains_key("questions")
+        {
+            fields.insert("answers".to_owned(), Value::Object(answers));
+        }
         let decision = if allow {
             json!({ "behavior": "allow", "updatedInput": input })
         } else {

@@ -113,6 +113,18 @@ export const ptBR: Dictionary = {
   'session.step3': '3. Dentro dele, retome a conversa. Se a sessão usa outro perfil, rode o comando do seu perfil com o mesmo --resume.',
 
   'chat.queued': 'Na fila',
+  'chat.sending': 'Enviando',
+  'chat.sent': 'Enviada',
+  'chat.delivered': 'Entregue',
+  'chat.read': 'Lida',
+  'question.pageOf': '{page} de {total}',
+  'question.previous': 'Pergunta anterior',
+  'question.next': 'Próxima',
+  'question.submit': 'Enviar respostas',
+  'question.other': 'Outra',
+  'question.dismiss': 'Pular as perguntas',
+  'question.waiting': 'O Claude tem perguntas para você',
+  'question.open': 'Responder',
   'chat.noOutput': '(sem saída)',
   'chat.tools': '{count} comandos, último: {title}',
 

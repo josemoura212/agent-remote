@@ -4,6 +4,7 @@ import { openStream } from '../../api/stream';
 import type { StreamEvent } from '../../api/types';
 import { isCurrent } from '../../app/navigation';
 import { nearBottom, scrollToEnd } from '../../lib/scroll';
+import { confirmOutgoing } from './outbox';
 import { applyEvent, copyTranscript, emptyTranscript, hasContent, holdApprovals, type Transcript } from './transcriptModel';
 
 const REPLAY_QUIET_MS = 250;
@@ -12,6 +13,7 @@ const QUIET_EVENTS = ['reset', 'permission_resolved'];
 
 interface Options {
   path: string;
+  sessionId: string;
   view: number;
   mainRef: RefObject<HTMLElement | null>;
   onStatus: (status: string) => void;
@@ -23,7 +25,7 @@ interface Shown {
 }
 
 // On reconnect the replay is built off screen and swapped in at once, when the events stop.
-export function useTranscript({ path, view, mainRef, onStatus }: Options) {
+export function useTranscript({ path, sessionId, view, mainRef, onStatus }: Options) {
   const [shown, setShown] = useState<Shown>(() => ({ generation: 0, transcript: emptyTranscript() }));
 
   useEffect(function followStream() {
@@ -70,6 +72,8 @@ export function useTranscript({ path, view, mainRef, onStatus }: Options) {
     }
 
     function receive(event: StreamEvent) {
+      if (event.type === 'user') confirmOutgoing(sessionId, event.text);
+      else if (event.type === 'queue') event.items.forEach(text => confirmOutgoing(sessionId, text));
       if (event.type === 'reset' && hasContent(live)) {
         buffer = emptyTranscript();
         started = Date.now();
@@ -92,7 +96,7 @@ export function useTranscript({ path, view, mainRef, onStatus }: Options) {
       stream.close();
       clearTimeout(quiet);
     };
-  }, [path, view, mainRef, onStatus]);
+  }, [path, sessionId, view, mainRef, onStatus]);
 
   return shown;
 }

@@ -99,6 +99,8 @@ pub(super) fn terminal_entry(app: &App, id: &str) -> Option<Registry> {
 #[derive(Debug, Deserialize)]
 pub(super) struct Decision {
     allow: bool,
+    #[serde(default)]
+    answers: Option<serde_json::Map<String, Value>>,
 }
 
 pub(super) async fn permission(
@@ -106,7 +108,7 @@ pub(super) async fn permission(
     Path((id, request_id)): Path<(String, String)>,
     Json(body): Json<Decision>,
 ) -> Result<StatusCode, Failure> {
-    owned(&app, &id)?.answer(&request_id, body.allow)?;
+    owned(&app, &id)?.answer(&request_id, body.allow, body.answers)?;
     Ok(StatusCode::OK)
 }
 

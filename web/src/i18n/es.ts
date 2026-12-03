@@ -113,6 +113,18 @@ export const es: Dictionary = {
   'session.step3': '3. Dentro de él, retoma la conversación. Si la sesión usa otro perfil, ejecuta el comando de tu perfil con el mismo --resume.',
 
   'chat.queued': 'En cola',
+  'chat.sending': 'Enviando',
+  'chat.sent': 'Enviado',
+  'chat.delivered': 'Entregado',
+  'chat.read': 'Leído',
+  'question.pageOf': '{page} de {total}',
+  'question.previous': 'Pregunta anterior',
+  'question.next': 'Siguiente',
+  'question.submit': 'Enviar respuestas',
+  'question.other': 'Otra',
+  'question.dismiss': 'Saltar las preguntas',
+  'question.waiting': 'Claude tiene preguntas para ti',
+  'question.open': 'Responder',
   'chat.noOutput': '(sin salida)',
   'chat.tools': '{count} comandos, último: {title}',
 

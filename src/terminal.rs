@@ -34,6 +34,8 @@ pub struct Registry {
     #[serde(default)]
     kind: Option<String>,
     #[serde(default)]
+    waiting_for: Option<String>,
+    #[serde(default)]
     entrypoint: Option<String>,
     #[serde(default)]
     proc_start: Option<String>,
@@ -150,6 +152,8 @@ impl Registry {
             "cwd": self.cwd,
             "status": self.status(),
             "pending": 0,
+            // Claude Code writes this while its question dialog is open.
+            "question": self.is_waiting() && self.waiting_for.as_deref() == Some("input needed"),
             "pane": pane,
             "bridge": pane.is_none() && bridge::is_live(home, &self.session_id),
             "updatedAt": self.updated_at.unwrap_or_default(),

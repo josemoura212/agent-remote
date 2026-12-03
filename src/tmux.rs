@@ -20,6 +20,11 @@ const SHELLS: [&str; 7] = ["bash", "zsh", "sh", "fish", "dash", "ksh", "nu"];
 const SUBMIT_SETTLE: Duration = Duration::from_secs(1);
 const SCROLLBACK: &str = "-300";
 const DIALOG_LINES: usize = 15;
+// A question dialog with four described options runs past DIALOG_LINES.
+const QUESTION_LINES: usize = 40;
+// Long questions wrap; their start stays on one line.
+const QUESTION_PREFIX: usize = 30;
+const STROKE_GAP: Duration = Duration::from_millis(150);
 const KEYS: [&str; 25] = [
     "Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "BSpace", "C-c", "C-d", "C-j",
     "1", "2", "3", "Space", "C-r", "C-l", "C-u", "PPage", "NPage", "Home", "End", "y", "n",
@@ -229,6 +234,32 @@ async fn paste(number: u32, text: &str) -> Result<()> {
     ])
     .await?;
     Ok(())
+}
+
+#[derive(Debug)]
+pub enum Stroke {
+    Key(&'static str),
+    Text(String),
+}
+
+// Sent one by one: keys sent together reach the question dialog before it redraws.
+pub async fn strokes(number: u32, strokes: &[Stroke]) -> Result<()> {
+    let pane = target(number);
+    for stroke in strokes {
+        match stroke {
+            Stroke::Key(key) => run(&["send-keys", "-t", &pane, key]).await?,
+            Stroke::Text(text) => run(&["send-keys", "-t", &pane, "-l", "--", text]).await?,
+        };
+        tokio::time::sleep(STROKE_GAP).await;
+    }
+    Ok(())
+}
+
+pub fn shows_question(screen: &str, question: &str) -> bool {
+    let tail: Vec<&str> = screen.lines().rev().take(QUESTION_LINES).collect();
+    let start: String = question.chars().take(QUESTION_PREFIX).collect();
+    tail.iter().any(|line| line.contains("Chat about this"))
+        && tail.iter().any(|line| line.contains(start.trim()))
 }
 
 pub async fn send_key(number: u32, key: &str) -> Result<()> {

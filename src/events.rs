@@ -105,6 +105,20 @@ fn queued_prompt(message: &Value) -> Vec<Value> {
 }
 
 pub fn normalize(message: &Value) -> Vec<Value> {
+    let mut events = normalize_untimed(message);
+    if let Some(at) = message.get("timestamp").filter(|at| at.is_string()) {
+        for event in &mut events {
+            if text_of(event, "type") == "user"
+                && let Some(fields) = event.as_object_mut()
+            {
+                fields.insert("at".to_owned(), at.clone());
+            }
+        }
+    }
+    events
+}
+
+fn normalize_untimed(message: &Value) -> Vec<Value> {
     let flag = |key| message.get(key).and_then(Value::as_bool) == Some(true);
     let is_subagent = flag("isSidechain")
         || message

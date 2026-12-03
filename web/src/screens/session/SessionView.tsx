@@ -27,7 +27,7 @@ export function SessionView({ session, view }: { session: Session; view: number 
   const mainRef = useRef<HTMLElement>(null);
   const usesSessionApi = session.source === 'app' || session.bridge === true;
   const controllable = usesSessionApi || session.pane !== null;
-  const { generation, transcript } = useTranscript({ path: sessionPath(session.id), view, mainRef, onStatus: setStatus });
+  const { generation, transcript } = useTranscript({ path: sessionPath(session.id), sessionId: session.id, view, mainRef, onStatus: setStatus });
 
   // The transcript does not carry the status of a terminal session: it comes from the list.
   useEffect(function watchStatus() {
@@ -59,7 +59,8 @@ export function SessionView({ session, view }: { session: Session; view: number 
     <Screen title={visible(session.name ?? '')} sub={sub} back="#/" variant="chat-bar" chat status={status} mainRef={mainRef}
       actions={<HeaderAction session={session} />}
       footer={controllable ? <SessionComposer session={session} status={status} /> : <ReadOnlyPanel session={session} />}>
-      <TranscriptView key={generation} transcript={transcript} sessionId={session.id} />
+      <TranscriptView key={generation} transcript={transcript} sessionId={session.id}
+        pane={controllable && session.source !== 'app' ? session.pane : null} />
     </Screen>
   );
 }

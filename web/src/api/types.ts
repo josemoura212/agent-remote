@@ -8,6 +8,7 @@ export interface Session {
   kind?: string;
   updatedAt?: number | string;
   bridge?: boolean;
+  question?: boolean;
 }
 
 export interface SessionList {
@@ -66,4 +67,5 @@ export interface StreamEvent extends PermissionRequest {
   id: string;
   summary?: string;
   isError?: boolean;
+  at?: string | number;
 }

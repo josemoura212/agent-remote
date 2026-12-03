@@ -66,7 +66,6 @@ pub(super) fn command(
         .args(["--permission-prompt-tool", "stdio"])
         .args(["--permission-mode", if plan { "plan" } else { "default" }])
         .args(["--settings", ASK_SETTINGS])
-        .args(["--disallowed-tools", "AskUserQuestion"])
         .current_dir(cwd);
     for (name, _) in std::env::vars_os() {
         if profile.is_unset(&name.to_string_lossy()) {

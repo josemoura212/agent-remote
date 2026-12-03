@@ -111,6 +111,18 @@ export const en = {
   'session.step3': "3. Inside it, resume the conversation. If the session uses another profile, run your profile's command with the same --resume.",
 
   'chat.queued': 'Queued',
+  'chat.sending': 'Sending',
+  'chat.sent': 'Sent',
+  'chat.delivered': 'Delivered',
+  'chat.read': 'Read',
+  'question.pageOf': '{page} of {total}',
+  'question.previous': 'Previous question',
+  'question.next': 'Next',
+  'question.submit': 'Send answers',
+  'question.other': 'Other',
+  'question.dismiss': 'Skip the questions',
+  'question.waiting': 'Claude has questions for you',
+  'question.open': 'Answer',
   'chat.noOutput': '(no output)',
   'chat.tools': '{count} commands, last: {title}',
 
