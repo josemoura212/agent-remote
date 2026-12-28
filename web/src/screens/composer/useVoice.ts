@@ -3,13 +3,14 @@ import { transcribe } from '../../api/client';
 import { t } from '../../i18n';
 import { warnError } from '../../lib/notices';
 
-const MAX_MS = 5 * 60 * 1000;
+export const MAX_MS = 5 * 60 * 1000;
 const BITS_PER_SECOND = 32_000;
 
 type Phase = 'idle' | 'recording' | 'working';
 
 export function useVoice(onText: (text: string) => void) {
   const [phase, setPhase] = useState<Phase>('idle');
+  const [stream, setStream] = useState<MediaStream>();
   const recorder = useRef<MediaRecorder>(null);
   const mounted = useRef(true);
   const running = useRef(false);
@@ -37,11 +38,13 @@ export function useVoice(onText: (text: string) => void) {
       active.start();
       recorder.current = active;
       setPhase('recording');
+      setStream(stream);
       const limit = setTimeout(() => active.state === 'recording' && active.stop(), MAX_MS);
       await stopped;
       clearTimeout(limit);
       return new Blob(chunks, { type: active.mimeType });
     } finally {
+      setStream(undefined);
       stream.getTracks().forEach(track => track.stop());
     }
   }
@@ -68,5 +71,5 @@ export function useVoice(onText: (text: string) => void) {
     }
   }
 
-  return { phase, toggle };
+  return { phase, stream, toggle };
 }
