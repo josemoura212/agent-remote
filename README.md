@@ -50,6 +50,7 @@ The manual steps are in [Installation](#installation).
 - [Bridge for sessions that are already open](#bridge-for-sessions-that-are-already-open)
 - [Profiles](#profiles)
 - [Images](#images)
+- [Voice](#voice)
 - [Security](#security)
 - [Architecture](#architecture)
 - [Environment variables](#environment-variables)
@@ -321,6 +322,17 @@ they are more than 24 hours old, on each upload or use of an image.
 | In the app's `tmux` | pasted path, which Claude turns into an attachment |
 | Through the bridge | path in the text; Claude may ask permission to read it |
 
+## Voice
+
+The microphone button records up to 5 minutes, sends the audio to your computer and puts the transcribed text in the
+message field, for you to review before sending. It needs HTTPS (browsers hide the microphone on plain HTTP) and a
+transcriber, set in `RC_TRANSCRIBE`: the absolute path of a program that receives the recording path (MP4, WebM or Ogg)
+as its only argument and prints the text.
+
+[`contrib/transcribe-vibe.sh`](contrib/transcribe-vibe.sh) does it with [vibe](https://github.com/thewh1teagle/vibe) and
+`ffmpeg`. Set `VOICE_LANGUAGE` (`pt`, `en`, `es`), because `auto` may guess wrong in short recordings. The recording is
+deleted after the transcription. One recording is transcribed at a time.
+
 ## Security
 
 Whoever has a paired device runs any command on this machine, through the terminal (`tmux`), **without approval**.
@@ -358,6 +370,7 @@ mod/        rc-bridge marketplace and plugin (a Claude Code mod, in TypeScript)
 | `RC_PORT` | daemon port (default `3790`) |
 | `RC_NAME` | machine name shown in the app (default: `/etc/hostname`) |
 | `RC_TMUX_SOCKET` | `tmux` socket (default `rc`) |
+| `RC_TRANSCRIBE` | optional: absolute path of the program that turns a voice recording into text |
 | `XDG_RUNTIME_DIR` | where the local socket and the temporary profile files live |
 
 To test without disturbing a daemon that is already running, use your own `RC_TMUX_SOCKET`, `RC_PORT` and

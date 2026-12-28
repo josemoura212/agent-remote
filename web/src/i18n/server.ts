@@ -57,6 +57,13 @@ const EXACT: Record<string, Translation> = {
   'image unavailable': ['Imagem indisponível', 'Imagen no disponible'],
   'The image expired: send it again': ['A imagem venceu: envie de novo', 'La imagen caducó: envíala de nuevo'],
   'Images can only be sent to an agent': ['Imagens só podem ser enviadas a um agente', 'Las imágenes solo se pueden enviar a un agente'],
+  'Voice is not set up on this computer': ['A voz não está configurada neste computador', 'La voz no está configurada en este ordenador'],
+  'Unsupported audio format': ['Formato de áudio não aceito', 'Formato de audio no admitido'],
+  'Another recording is being transcribed: try again': ['Outra gravação está sendo transcrita: tente de novo', 'Se está transcribiendo otra grabación: inténtalo de nuevo'],
+  'The transcription took too long': ['A transcrição demorou demais', 'La transcripción tardó demasiado'],
+  'could not run the transcriber': ['Não foi possível rodar o transcritor', 'No se pudo ejecutar el transcriptor'],
+  'The transcription failed: see the daemon log': ['A transcrição falhou: veja o registro do serviço', 'La transcripción falló: revisa el registro del servicio'],
+  'No speech was recognized': ['Nenhuma fala foi reconhecida', 'No se reconoció ninguna voz'],
   "This is the server's own pane": ['Este é o painel do próprio servidor', 'Este es el panel del propio servidor'],
   'Pane not found': ['Painel não encontrado', 'Panel no encontrado'],
   'A request is open: answer it from the Screen view': ['Há um pedido aberto: responda pela Tela', 'Hay una solicitud abierta: responde desde la Pantalla'],
@@ -107,7 +114,7 @@ const PATTERNS: [RegExp, ...Translation][] = [
 ];
 
 // The daemon chains errors as "context: cause".
-const CONTEXTS = ['could not run tmux', 'image unavailable', 'could not read profiles.json', 'invalid profiles.json', 'Folder does not exist', 'could not start claude', 'could not run kill', 'could not read the session environment', 'could not read the session arguments', 'The session folder no longer exists', 'could not generate a random number', 'no randomness', 'Invalid session', 'Profile has no command', 'XDG_RUNTIME_DIR is not set', 'Session ended', 'tmux has no stdin'];
+const CONTEXTS = ['could not run tmux', 'The transcription took too long', 'could not run the transcriber', 'image unavailable', 'could not read profiles.json', 'invalid profiles.json', 'Folder does not exist', 'could not start claude', 'could not run kill', 'could not read the session environment', 'could not read the session arguments', 'The session folder no longer exists', 'could not generate a random number', 'no randomness', 'Invalid session', 'Profile has no command', 'XDG_RUNTIME_DIR is not set', 'Session ended', 'tmux has no stdin'];
 
 const LIMIT_NAMES: Record<string, Translation> = {
   'Claude, 5 hours': ['Claude, 5 horas', 'Claude, 5 horas'],

@@ -21,6 +21,7 @@ pub struct Config {
     pub public: Option<PublicOrigin>,
     pub machine: String,
     pub profiles: Vec<Profile>,
+    pub transcribe: Option<PathBuf>,
 }
 
 impl PublicOrigin {
@@ -87,6 +88,12 @@ impl Config {
         let machine = std::env::var("RC_NAME")
             .or_else(|_| std::fs::read_to_string("/etc/hostname"))
             .map_or_else(|_| "pc".to_owned(), |name| name.trim().to_owned());
+        let transcribe = std::env::var_os("RC_TRANSCRIBE")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from);
+        if transcribe.as_ref().is_some_and(|path| !path.is_absolute()) {
+            bail!("RC_TRANSCRIBE must be an absolute path");
+        }
         let home = home_dir()?;
         create_config_dir(&home)?;
         let profiles = profile::load(&config_dir(&home), &home)?;
@@ -96,6 +103,7 @@ impl Config {
             public,
             machine,
             profiles,
+            transcribe,
         })
     }
 

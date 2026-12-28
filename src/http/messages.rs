@@ -41,6 +41,11 @@ pub(super) async fn upload(State(app): Shared, body: Bytes) -> Result<Json<Value
     Ok(Json(json!({ "image": name })))
 }
 
+pub(super) async fn transcribe(State(app): Shared, body: Bytes) -> Result<Json<Value>, Failure> {
+    let text = app.transcriber.run(&app.config.home, &body).await?;
+    Ok(Json(json!({ "text": text })))
+}
+
 pub(super) async fn message(
     State(app): Shared,
     Path(id): Path<String>,

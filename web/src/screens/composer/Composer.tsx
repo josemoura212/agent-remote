@@ -9,6 +9,7 @@ import { SlashMenu } from './SlashMenu';
 import { Thumbs } from './Thumbs';
 import { useAttachments } from './useAttachments';
 import { clearSent, useDraft, type GetCommands } from './useDraft';
+import { useVoice } from './useVoice';
 
 const TOOL = 'grid size-11 place-items-center rounded-12 font-mono text-18 leading-[normal] font-medium text-muted';
 
@@ -37,12 +38,18 @@ export function Composer({ sendPath, sessionId, getCommands, onStop, busy, chip,
   const draftKey = draftKeyOf(sessionId);
   const { textarea, initial, value, menu, changed, insert } = useDraft(draftKey, getCommands);
   const { images, current, add, remove } = useAttachments();
+  const voice = useVoice(appendSpoken);
   const [sending, setSending] = useState<boolean>();
   const picker = useRef<HTMLInputElement>(null);
   const attach = useRef<HTMLButtonElement>(null);
   const send = useRef<HTMLButtonElement>(null);
 
   useImperativeHandle(ref, () => ({ insert }));
+
+  function appendSpoken(text: string) {
+    const draft = textarea.current?.value.trimEnd();
+    insert(draft ? `${draft} ${text}` : text);
+  }
 
   async function submit() {
     const text = textarea.current!.value;
@@ -89,6 +96,9 @@ export function Composer({ sendPath, sessionId, getCommands, onStop, busy, chip,
             <Icon name="image" size={20} width={1.8} />
           </button>
           <button className={TOOL} type="button" aria-label={t('composer.commands')} onClick={() => insert('/')}>/</button>
+          <button className={`${TOOL} aria-pressed:rounded-full aria-pressed:bg-fg aria-pressed:text-canvas aria-busy:animate-pulse motion-reduce:animate-none`} type="button" aria-label={t(voice.phase === 'recording' ? 'composer.voiceStop' : voice.phase === 'working' ? 'composer.voiceWorking' : 'composer.voice')} aria-pressed={voice.phase === 'recording'} aria-busy={voice.phase === 'working'} disabled={voice.phase === 'working'} onClick={voice.toggle}>
+            <Icon name="mic" size={20} width={1.8} />
+          </button>
           {chip}
           <span className="flex-1" />
           <button className={`${ROUND} border border-closed`} type="button" aria-label={t('composer.stop')} hidden={!busy} onClick={event => act(event.currentTarget, onStop)}>

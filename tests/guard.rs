@@ -60,6 +60,7 @@ async fn start(public: Option<&str>) -> Result<Server> {
         public: public.map(PublicOrigin::parse).transpose()?,
         machine: "test".to_owned(),
         profiles: Vec::new(),
+        transcribe: None,
     };
     let app = Arc::new(App::new(config)?);
     let routes = router(Arc::clone(&app));

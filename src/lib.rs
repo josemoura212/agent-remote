@@ -19,5 +19,6 @@ mod status;
 pub mod takeover;
 pub mod terminal;
 pub mod tmux;
+pub mod transcribe;
 pub mod uploads;
 pub mod usage;
