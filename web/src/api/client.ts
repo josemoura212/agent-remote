@@ -31,11 +31,19 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
   return data as T;
 }
 
-export async function uploadImage(blob: Blob): Promise<string> {
-  const response = await fetch('/api/uploads', { method: 'POST', headers: authHeaders({ 'content-type': blob.type }), body: blob }).catch(failOffline);
+async function upload(path: string, blob: Blob) {
+  const response = await fetch(path, { method: 'POST', headers: authHeaders({ 'content-type': blob.type }), body: blob }).catch(failOffline);
   const data = await response.json().catch(() => null);
   if (!response.ok) throw errorOf(data, response.status);
-  return data.image;
+  return data;
+}
+
+export async function uploadImage(blob: Blob): Promise<string> {
+  return (await upload('/api/uploads', blob)).image;
+}
+
+export async function transcribe(blob: Blob): Promise<string> {
+  return (await upload('/api/transcriptions', blob)).text;
 }
 
 export function sessionPath(sessionId: string) {

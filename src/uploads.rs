@@ -68,6 +68,12 @@ pub fn save(home: &Path, bytes: &[u8]) -> Result<String> {
     let Some((extension, _)) = kind_of(bytes) else {
         bail!("Only PNG, JPEG, GIF or WebP images are accepted");
     };
+    let path = store(home, bytes, extension)?;
+    let name = path.file_name().context("Invalid image")?;
+    Ok(name.to_string_lossy().into_owned())
+}
+
+pub(crate) fn store(home: &Path, bytes: &[u8], extension: &str) -> Result<PathBuf> {
     let folder = dir(home);
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -76,14 +82,14 @@ pub fn save(home: &Path, bytes: &[u8]) -> Result<String> {
     prune(&folder);
     let mut random = [0; NAME_BYTES];
     getrandom::fill(&mut random).map_err(|error| anyhow::anyhow!("no randomness: {error}"))?;
-    let name = format!("{}.{extension}", URL_SAFE_NO_PAD.encode(random));
+    let path = folder.join(format!("{}.{extension}", URL_SAFE_NO_PAD.encode(random)));
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .open(folder.join(&name))?
+        .open(&path)?
         .write_all(bytes)?;
-    Ok(name)
+    Ok(path)
 }
 
 pub fn find(home: &Path, name: &str) -> Result<Image> {

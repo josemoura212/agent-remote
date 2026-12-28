@@ -60,6 +60,7 @@ const BODY_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_PAIR_BYTES: usize = 4 * 1024;
 pub(super) const MAX_BODY_BYTES: usize = 256 * 1024;
 pub(super) const UPLOAD_PATH: &str = "/api/uploads";
+pub(super) const TRANSCRIPTION_PATH: &str = "/api/transcriptions";
 
 #[derive(Debug, Clone)]
 pub(super) struct DeviceId(pub(super) String);
@@ -95,7 +96,7 @@ pub(super) async fn require_device(State(app): Shared, request: Request, next: N
         return refused();
     };
     app.push.touch(&first.id);
-    let limit = if request.uri().path() == UPLOAD_PATH {
+    let limit = if [UPLOAD_PATH, TRANSCRIPTION_PATH].contains(&request.uri().path()) {
         uploads::MAX_BYTES
     } else {
         MAX_BODY_BYTES

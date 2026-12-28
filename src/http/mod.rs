@@ -24,13 +24,16 @@ use crate::config::{self, Config};
 use crate::push::Push;
 use crate::session::Sessions;
 use crate::terminal::{self, Registry};
+use crate::transcribe::Transcriber;
 use crate::uploads;
 use crate::usage::Usage;
 
 use assets::{ICON_LARGE, ICON_SMALL, MANIFEST, PAGE, SCRIPT, STYLE, WORKER, icon};
 use devices::{devices, disconnect, pair, revoke};
-use guard::{MAX_BODY_BYTES, UPLOAD_PATH, require_device, same_origin, timed_body};
-use messages::{message, upload};
+use guard::{
+    MAX_BODY_BYTES, TRANSCRIPTION_PATH, UPLOAD_PATH, require_device, same_origin, timed_body,
+};
+use messages::{message, transcribe, upload};
 use panes::{open_pane, pane_answers, pane_close, pane_input, pane_key, pane_screen};
 use push::{push_kinds, push_status, push_subscribe, push_test, push_text, push_unsubscribe};
 use sessions::{
@@ -47,6 +50,7 @@ pub struct App {
     pub auth: Auth,
     pub push: Arc<Push>,
     pub sessions: Sessions,
+    transcriber: Transcriber,
     usage: Usage,
     takeovers: Mutex<HashSet<String>>,
 }
@@ -56,11 +60,13 @@ impl App {
         let dir = config::config_dir(&config.home);
         let auth = Auth::load(&dir)?;
         let push = Push::load(&dir, config.public.is_some())?;
+        let transcriber = Transcriber::new(config.transcribe.clone());
         Ok(Self {
             config,
             auth,
             push,
             sessions: Sessions::default(),
+            transcriber,
             usage: Usage::default(),
             takeovers: Mutex::default(),
         })
@@ -127,6 +133,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route(
             UPLOAD_PATH,
             post(upload).layer(DefaultBodyLimit::max(uploads::MAX_BYTES)),
+        )
+        .route(
+            TRANSCRIPTION_PATH,
+            post(transcribe).layer(DefaultBodyLimit::max(uploads::MAX_BYTES)),
         )
         .route("/api/panes", post(open_pane))
         .route("/api/panes/{number}/screen", get(pane_screen))

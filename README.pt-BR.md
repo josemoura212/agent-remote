@@ -51,6 +51,7 @@ Os passos manuais estão em [Instalação](#instalação).
 - [Ponte para sessões já abertas](#ponte-para-sessões-já-abertas)
 - [Perfis](#perfis)
 - [Imagens](#imagens)
+- [Voz](#voz)
 - [Segurança](#segurança)
 - [Arquitetura](#arquitetura)
 - [Variáveis de ambiente](#variáveis-de-ambiente)
@@ -319,6 +320,17 @@ a cada envio ou uso de imagem.
 | No `tmux` do app | caminho colado, que o Claude transforma em anexo |
 | Pela ponte | caminho no texto; o Claude pode pedir permissão para ler |
 
+## Voz
+
+O botão de microfone grava até 5 minutos, envia o áudio ao seu computador e coloca o texto transcrito no campo de
+mensagem, para você conferir antes de enviar. Precisa de HTTPS (o navegador esconde o microfone em HTTP) e de um
+transcritor, definido em `RC_TRANSCRIBE`: o caminho absoluto de um programa que recebe o caminho da gravação (MP4, WebM
+ou Ogg) como único argumento e imprime o texto.
+
+O [`contrib/transcribe-vibe.sh`](contrib/transcribe-vibe.sh) faz isso com o [vibe](https://github.com/thewh1teagle/vibe) e o
+`ffmpeg`. Defina `VOICE_LANGUAGE` (`pt`, `en`, `es`), porque o `auto` pode errar o idioma em gravação curta. A gravação é
+apagada depois da transcrição. Uma gravação é transcrita por vez.
+
 ## Segurança
 
 Quem tem um aparelho pareado executa qualquer comando nesta máquina, pelo terminal (`tmux`), **sem pedir aprovação**.
@@ -356,6 +368,7 @@ controla o `tmux` pelo socket `rc`.
 | `RC_PORT` | porta do daemon (padrão `3790`) |
 | `RC_NAME` | nome da máquina mostrado no app (padrão: `/etc/hostname`) |
 | `RC_TMUX_SOCKET` | socket `tmux` (padrão `rc`) |
+| `RC_TRANSCRIBE` | opcional: caminho absoluto do programa que transforma a gravação de voz em texto |
 | `XDG_RUNTIME_DIR` | onde ficam o socket local e os arquivos temporários de perfil |
 
 Para testar sem mexer num daemon que já roda, use `RC_TMUX_SOCKET`, `RC_PORT` e `XDG_RUNTIME_DIR` próprios.
