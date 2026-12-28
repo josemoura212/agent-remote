@@ -10,6 +10,7 @@ import { Thumbs } from './Thumbs';
 import { useAttachments } from './useAttachments';
 import { clearSent, useDraft, type GetCommands } from './useDraft';
 import { useVoice } from './useVoice';
+import { VoiceStatus } from './VoiceStatus';
 
 const TOOL = 'grid size-11 place-items-center rounded-12 font-mono text-18 leading-[normal] font-medium text-muted';
 
@@ -89,6 +90,7 @@ export function Composer({ sendPath, sessionId, getCommands, onStop, busy, chip,
       <SlashMenu items={menu} onPick={insert} />
       <div className="flex flex-col rounded-24 border border-line2 bg-surface px-2 pt-1.5 pb-2 focus-within:border-focus-line">
         <Thumbs images={images} onRemove={image => remove([image])} />
+        <VoiceStatus stream={voice.stream} working={voice.phase === 'working'} />
         <textarea ref={textarea} className={TEXTAREA} rows={1} aria-label={t('composer.message')} placeholder={t('composer.placeholder')} autoCapitalize="off" defaultValue={initial} onChange={changed} onKeyDown={submitOnShortcut} />
         <div className="flex items-center gap-1.5">
           <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={() => act(attach.current!, () => add(picker.current!))} />
@@ -96,8 +98,8 @@ export function Composer({ sendPath, sessionId, getCommands, onStop, busy, chip,
             <Icon name="image" size={20} width={1.8} />
           </button>
           <button className={TOOL} type="button" aria-label={t('composer.commands')} onClick={() => insert('/')}>/</button>
-          <button className={`${TOOL} aria-pressed:rounded-full aria-pressed:bg-fg aria-pressed:text-canvas aria-busy:animate-pulse motion-reduce:animate-none`} type="button" aria-label={t(voice.phase === 'recording' ? 'composer.voiceStop' : voice.phase === 'working' ? 'composer.voiceWorking' : 'composer.voice')} aria-pressed={voice.phase === 'recording'} aria-busy={voice.phase === 'working'} disabled={voice.phase === 'working'} onClick={voice.toggle}>
-            <Icon name="mic" size={20} width={1.8} />
+          <button className={`${TOOL} aria-pressed:rounded-full aria-pressed:bg-bad aria-pressed:text-canvas aria-busy:animate-pulse motion-reduce:animate-none`} type="button" aria-label={t(voice.phase === 'recording' ? 'composer.voiceStop' : voice.phase === 'working' ? 'composer.voiceWorking' : 'composer.voice')} aria-pressed={voice.phase === 'recording'} aria-busy={voice.phase === 'working'} disabled={voice.phase === 'working'} onClick={voice.toggle}>
+            {voice.phase === 'recording' ? <span className="size-3.5 rounded-3 bg-canvas" /> : <Icon name="mic" size={20} width={1.8} />}
           </button>
           {chip}
           <span className="flex-1" />
